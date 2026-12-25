@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {respond, isOptOut} from '../agent.mjs'
+
+const now = new Date('2026-12-21T03:00:00Z') // Monday in India
+const event = {reason_code:'CUSTOMER_NOT_REACHABLE', payment_mode:'COD'}
+const send = (text, state, extra={}) => respond({event, text, state, now, checkPin:async()=>true, ...extra})
+
+async function rejectsDraft(text, state, extra) {
+  const result = await send(text, state, extra)
+  assert.equal(result.state.pending, undefined, text)
+  assert.equal((await send('yes', result.state)).action, undefined, text)
+}
+
+test('withdrawal includes polite, mixed-language and regional phrases, without matching landmarks', async()=>{
+  const {state} = await send('tomorrow morning')
+  for (const text of ['stop pls','hey STOP!', 'please do not send messages', 'no more WhatsApp messages',
+    'stop notifications','please stop these messages','STOP delivery updates','mujhe msg mat karo',
+    'कृपया संदेश भेजना रोकें','தயவு செய்து நிறுத்துங்கள்','எனக்கு தகவல் அனுப்பாதீர்கள்']) {
+    const result = await send(text,state)
+    assert.equal(result.action?.type,'opt_out',text)
+    assert.deepEqual((await send('yes',result.state)).messages,[])
+  }
+  for (const text of ['stop at gate 3', 'near the old bus stop', 'near Bus Stop, PIN 600020', 'please stop wasting time']) {
+    assert.equal(isOptOut(text),false,text)
+  }
+})
+
+test('a negation, conflicting day or clock time cannot reuse the prior booking draft', async()=>{
+  const {state} = await send('tomorrow morning')
+  for (const text of ['today and tomorrow evening','next Monday','last week morning',
+    'Thursday, tomorrow evening', 'Wednesday / Thursday afternoon','Tuesday 23 Dec morning',
+    'tomorrow at 8pm','tomorrow 15:30', 'today afternoon except Tuesday','tomorrow is impossible',
+    'kal mat aana','kal subah nahi','mat bhejna kal','कल मत आना','நாளை வர வேண்டாம்']) {
+    await rejectsDraft(text,state)
+  }
+})
+
+test('STOP overrides combined cancellation and confirmation requests', async()=>{
+  const {state}=await send('return the parcel')
+  for(const text of ['STOP and cancel it','yes and STOP','stop sending']) {
+    assert.equal((await send(text,state)).action?.type,'opt_out',text)
+  }
+})
+
+test('matching day descriptions agree across year boundaries, conflicts never inherit a stale day', async()=>{
+  const start = (await send('tomorrow morning')).state
+  const days = ['Monday','Tuesday','Wednesday','Thursday']
+  for (const [i,a] of days.entries()) {
+    for (const [j,b] of ['today','tomorrow','day after tomorrow','in three days'].entries()) {
+      const result = await send(a+', '+b+' evening',start)
+      assert.equal(result.state.pending?.date,i===j?'2026-12-'+(21+i):undefined,a+' '+b)
+    }
+  }
+  for (const text of ['01/01 evening','Friday Jan 1 evening','tomorrow 2027-01-01 evening']) {
+    const result = await send(text,undefined,{now:new Date('2026-12-31T03:00:00Z')})
+    assert.equal(result.state.pending?.date,'2027-01-01',text)
+  }
+})
+
+test('negative payment or return statements, prior payments and competing requests do not create a write', async()=>{
+  for(const text of ['I cannot do UPI','I am unable to pay online','I already paid online',
+    'I do not want return','I do not want to return it','Wednesday morning or pay online?',
+    'cancel or send a UPI link','do not send this back','I have already paid via UPI']) {
+    await rejectsDraft(text)
+  }
+})
+
+test('disputed address fields and ambiguous PINs invalidate the draft before serviceability', async()=>{
+  const {state}=await send('Flat 1, Park Road, near Bus Stop, pin 600020')
+  assert.equal(state.pending?.type,'address_update')
+  for(const text of ['wrong landmark','landmark is wrong','wrong house number','wrong flat',
+    'not near Lake Park','PIN 600020 or 600 021','600 020 / 600 021','pin 600021X','ZIP 600021A']) {
+    await rejectsDraft(text,state,{checkPin:()=>assert.fail('ambiguous PIN sent upstream')})
+  }
+  const r=await send('change landmark to Zoo',state)
+  assert.deepEqual(r.state.pending,{...state.pending,landmark:'Zoo'})
+})
+
+test('a rejected Sunday shows eligible dates and lets the customer select one before confirming', async()=>{
+  const friday={now:new Date('2026-12-25T03:00:00Z')}
+  const bad=await send('परसों शाम',undefined,friday)
+  assert.equal(bad.state.pending,undefined)
+  assert.deepEqual(bad.messages[0].match(/2026-12-\d+/g),['2026-12-25','2026-12-26','2026-12-28'])
+  assert.equal((await send('हाँ',bad.state,friday)).action,undefined)
+  const revised=await send('सोमवार',bad.state,friday)
+  assert.equal(revised.action,undefined)
+  assert.deepEqual((await send('हाँ',revised.state,friday)).action,{type:'reattempt',date:'2026-12-28',slot:'evening'})
+})
+
+test('payment details cannot become postal PINs or a request for prepaid conversion', async()=>{
+  const {state}=await send('Flat 4, Park Road, near Bike Shop')
+  for(const text of ['My OTP is 600020','UPI PIN 600020','My CVV is 600020',
+    'My password is 600020','ओटीपी ६०००२०','ஓடிபி ௬௦௦௦௨௦']) {
+    const r=await send(text,state,{checkPin:()=>assert.fail('payment secret sent as PIN')})
+    assert.equal(r.state.pending,undefined)
+    assert.equal(r.action,undefined)
+    assert.doesNotMatch(r.messages[0],/\p{N}/u)
+  }
+  assert.equal((await send('STOP, OTP 600020',state)).action.type,'opt_out')
+})
+
+test('an acknowledgement cannot double as an address landmark', async()=>{
+  const {state}=await send('Flat 4, PIN 600020')
+  for(const text of ['yes','haan','हाँ','சரி','no landmark','landmark unknown','none','I don’t know']) {
+    const r=await send(text,state)
+    assert.equal(r.state.pending,undefined,text)
+    assert.equal((await send('yes',r.state)).action,undefined,text)
+    assert.equal((await send('City Mall',r.state)).state.pending?.landmark,'City Mall',text)
+  }
+})

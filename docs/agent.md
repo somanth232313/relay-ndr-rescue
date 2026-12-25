@@ -16,8 +16,9 @@ this path from a resolved conversation.
 | --- | --- |
 | STOP or equivalent | Suppress the contact, issue the opt-out even during takeover, acknowledge once. This takes precedence over every brand rule. |
 | Abuse, price negotiation, unrelated requests | Close politely, decline concessions or return to delivery help, respectively. None authorizes a shipment write. |
-| Clear delivery request | Collect day and slot in either order. Today through three days ahead in IST, excluding Sundays. Confirm an absolute date and one named slot. Revalidate the day at confirmation. |
-| New address | Collect a numbered address, landmark and six-digit PIN. A failed format check never calls the TMS. A well-formed PIN must pass serviceability before a proposal. Preserve partial fields during corrections. |
+| Clear delivery request | Collect day and slot in either order. Today through three days ahead in IST, excluding Sundays. Multiple day references must agree. Ask again on conflicting days, negation or exact clock times. Confirm an absolute date and one named slot. Revalidate the day at confirmation. |
+| New address | Collect a numbered address, landmark and six-digit PIN. Reject malformed or competing PINs before serviceability. An acknowledgement cannot fill a missing landmark. Clear a disputed draft and ask for details again. |
+| Payment safety | Ask customers to keep labeled OTPs, passwords, CVVs and payment PINs private. These bypass postal PIN lookup. Refer reports of completed payment to the desk. |
 | Cash unavailable or refusal | Offer online payment through the TMS or a return when requested. Require explicit confirmation before either change. Never collect payment credentials. |
 | Ambiguous language | A local text model can narrow the next question. It cannot create a proposal or action. A customer can request a human. |
 | Unsupported language under brand policy, disallowed action or failed serviceability lookup | Hand over to staff. No shipment change. |
@@ -39,6 +40,15 @@ in `languages.mjs`. There is no hosted model, external prompt, chat training
 pipeline or generated payment link. Address confirmation occurs in the
 customer's own conversation. Authorized staff can read the transcript.
 
+## Reproduce a calendar conflict
+
+Set the clock to Friday, December 25, 2026 in India. “परसों शाम” requests
+Sunday evening. The reply lists December 25, 26 and 28 as valid choices.
+“हाँ” cannot authorize an alternative. From the rejected turn, “सोमवार”
+proposes Monday, December 28 in the evening. The customer must still confirm
+the new date. Run this scenario and the other targeted corrections with
+`node --test --test-isolation=none test/dialogue-regressions.test.mjs`.
+
 ## Limits and checks
 
 - Unknown initial language defaults to English. The agent recognizes Hindi
@@ -48,6 +58,8 @@ customer's own conversation. Authorized staff can read the transcript.
 - A numbered address and a serviceable PIN do not verify a household.
   The customer must check the full proposed update. The shipment city stays
   fixed. Route city moves and unclear landmarks to an operator.
+- The payment guard depends on recognizable labels. A bare six-digit number
+  may be a postal PIN or a secret. Never enter payment credentials in chat.
 - The calendar follows pilot rules. It has no courier capacity, live route
   cutoffs or public holiday feed. Avoid offering a precise arrival time.
 - A reminder, takeover, write retries and final suppression are controlled by
