@@ -75,6 +75,21 @@ async function checkWidth() {
   const bounds = await evaluate('[document.documentElement.scrollWidth,innerWidth]')
   assert.equal(bounds[0],bounds[1],'Unexpected horizontal scrolling')
 }
+async function checkScripts() {
+  // DOM text can pass even when every character paints as the same missing glyph.
+  const counts=await evaluate(`(() => {
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=48
+    const ctx=canvas.getContext('2d')
+    ctx.font='24px '+getComputedStyle(document.querySelector('.bubble p')).fontFamily
+    return ['அகமவ','अकमन'].map(script=>new Set([...script].map(letter=>{
+      ctx.clearRect(0,0,48,48)
+      ctx.fillText(letter,3,32)
+      return canvas.toDataURL()
+    })).size)
+  })()`)
+  assert.deepEqual(counts,[4,4],'Install Tamil and Devanagari fonts and verify browser fallback')
+}
 async function click(selector) {
   const q='document.querySelector('+JSON.stringify(selector)+')'
   await until(q+'?.offsetWidth')
@@ -135,6 +150,7 @@ try {
   await until('document.querySelector("[data-action=takeover]")')
   await click('[data-action=takeover]')
   await until('document.querySelector("[data-action=release]")')
+  await checkScripts()
   await click('#draft')
   await call('Input.insertText',{text:'எந்த நாள் வசதியாக இருக்கும்?'})
   await click('#send')
