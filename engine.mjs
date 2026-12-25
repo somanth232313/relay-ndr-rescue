@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto'
-import {respond, notice, isOptOut} from './agent.mjs'
+import {respond, notice, isOptOut, containsPaymentSecret} from './agent.mjs'
 import {TMS} from './tms.mjs'
 
 const actions = ['reattempt','address_update','prepaid','rto']
@@ -7,6 +7,21 @@ const allowed = (values, choices) => Array.isArray(values) && values.every(x=>ch
 const minute = 60000
 const iso = t => new Date(t).toISOString()
 const output = messages => messages.map(text=>({text}))
+const shipmentLock = (scope,awb) => JSON.stringify([scope,awb])
+
+function interrupt(c) {
+  if (!c.job) return
+  c.interrupted=c.job
+  c.job=null
+  record(c,'review',c.interrupted.action.type+' unconfirmed · reconcile with dispatch · ref '+c.interrupted.id.slice(0,10))
+}
+
+function restrictedReply(text) {
+  const normalized=text.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/\s+/g,' ')
+  const prices=/discount|refund|cashback|free|waiv|money back|coupon|promo|chhoot|muft|complimentary|on us|no (?:delivery )?charge|%|percent off|paise? wa+pa+s|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பணம் திரும்ப|பணத்தை(?:த்)? திருப்பி/iu
+  return prices.test(normalized) || containsPaymentSecret(normalized) ||
+    /https?:|www\.|(?:\p{Nd}[\s().-]*){10}/iu.test(normalized)
+}
 export function requireThat(condition, status=400, message='Invalid request') {
   if (!condition) throw Object.assign(new Error(message),{status,public:true})
 }
@@ -23,15 +38,18 @@ function summarize(c) {
   return {id:c.id, awb:e.awb,brand:e.brand,reason:e.reason_code,city:e.address.city,
     lang:c.state.lang,status:c.status,action:c.outcome||c.job?.action.type||c.state.pending?.type||null,
     updatedAt:iso(c.updated),createdAt:iso(c.created),lastMessage:c.messages.at(-1)?.text||'',
-    attempt:e.attempt_no,amount:e.cod_amount}
+    attempt:e.attempt_no,amount:e.cod_amount,retryable:!!c.job}
 }
 
 // Never persist the raw phone number or the original street address.
 function minimal(event) {
   const {ndr_id,awb,brand,reason_code,attempted_at,attempt_no,cod_amount,payment_mode}=event
-  requireThat([ndr_id,awb,brand,reason_code].every(x=>typeof x==='string' && x.length>0 && x.length<=128),502,'Invalid NDR')
+  const city=event.address?.city || event.city || ''
+  requireThat([ndr_id,awb,brand,reason_code].every(x=>typeof x==='string' && x.trim() && x.length<=128)
+    && /^[A-Za-z0-9_-]+$/.test(awb) && typeof city==='string' && city.length<=128
+    && (attempt_no==null || Number.isSafeInteger(attempt_no) && attempt_no>0),502,'Invalid NDR')
   return {ndr_id,awb,brand,reason_code,attempted_at,attempt_no,cod_amount,payment_mode,
-    address:{city:event.address?.city || event.city || ''},
+    address:{city},
     customer:{preferred_language:event.customer?.preferred_language ?? event.language}}
 }
 
@@ -53,16 +71,29 @@ export class Engine {
     try { return await next } finally { if (this.locks.get(id)===next) this.locks.delete(id) }
   }
   token(c) { return this.store.hash('chat',c.id,c.scope) }
+  withCase(id,fn) {
+    const row=this.store.db.prepare('SELECT scope,awb FROM cases WHERE id=?').get(id)
+    requireThat(row,404,'Unknown conversation')
+    return this.serial(shipmentLock(row.scope,row.awb),()=>fn(this.store.get(id)))
+  }
   detail(c) {
+    const shipmentHistory=this.store.shipment(c.scope,c.event.awb,c.id).map(other=>{
+      const {id,attempt,reason,status,updatedAt,action}=summarize(other)
+      return {id,attempt,reason,status,updatedAt,action,timeline:other.timeline}
+    })
     return {...summarize(c),messages:c.messages,timeline:c.timeline,pending:c.state.pending||null,
+      shipmentHistory,acceptedSlot:c.acceptedSlot??null,
       policy:this.store.policy(c),chatToken:this.token(c)}
   }
   list(scope,params) {
     const result=this.store.query(scope,params)
-    return {...result,items:result.items.map(summarize),mode:scope.startsWith('demo:')?'demo':'sandbox',sync:this.sync}
+    const demo=scope.startsWith('demo:')
+    return {...result,items:result.items.map(summarize),mode:demo?'demo':'sandbox',
+      sync:demo?{lastAt:null,error:null}:this.sync}
   }
   remote(c) {
     return this.client({key:c.key,scope:c.scope,onAttempt:({operation,attempt,status})=>{
+      c.updated=this.now()
       record(c,'transport',operation+' · try '+attempt+' · status '+status)
     }})
   }
@@ -71,10 +102,17 @@ export class Engine {
     this.polling=true
     try {
       const scope='tms:'+this.store.hash(key)
-      for await (const page of this.client({key,scope}).pages()) {
-        for (const event of page) await this.start(scope,event,key)
+      let skipped=0
+      for await (const page of this.client({key,scope}).pages(()=>skipped++)) {
+        for (const event of page) {
+          try { await this.start(scope,event,key) }
+          catch(error) {
+            if(!error.public || error.status!==502) throw error
+            skipped++
+          }
+        }
       }
-      this.sync={lastAt:iso(this.now()),error:null}
+      this.sync={lastAt:iso(this.now()),error:skipped?skipped+' invalid NDR records skipped. Review the feed.':null}
     } catch {
       this.sync.error='Sync interrupted. Previously read cases are safe. Try again.'
     } finally { this.polling=false }
@@ -85,37 +123,60 @@ export class Engine {
     return this.serial(scope+':'+awb,async()=>{
       const event=await this.client({scope,key}).find(awb)
       requireThat(event,404,'No open NDR found')
-      const c=await this.start(scope,event,key)
-      if (!c.evalAccess) { c.evalAccess=true; this.store.save(c) }
-      return {conversation_id:c.id,messages:this.store.blocked(c)?[]:output(c.opening)}
+      const {id}=await this.start(scope,event,key)
+      return this.withCase(id,c=>{
+        if (!c.evalAccess) { c.evalAccess=true; this.store.save(c) }
+        return {conversation_id:c.id,messages:this.store.blocked(c)?[]:output(c.opening)}
+      })
     })
   }
 
   async start(scope,event,key='') {
     const e=minimal(event)
-    return this.serial(scope+'/'+e.ndr_id,async()=>{
+    return this.serial(shipmentLock(scope,e.awb),async()=>{
       const existing=this.store.byEvent(scope,e.ndr_id)
-      if (existing) return existing
+      if (existing) {
+        requireThat(existing.event.awb===e.awb,502,'Conflicting NDR')
+        return existing
+      }
+      // A feed replay can assign a different NDR ID to the same failed attempt.
+      // Require positive evidence of a newer attempt before opening another chat.
+      const previous=this.store.shipment(scope,e.awb).at(-1)
+      if (previous && !(e.attempt_no>previous.event.attempt_no)) return previous
       const now=this.now()
       const phone=String(event.customer?.phone??'').replace(/\D/g,'').slice(-10)
       const c={id:randomUUID(),scope,key,contact:this.store.hash('customer',phone||e.awb),
         event:e,created:now,updated:now,timeline:[],messages:[],opening:[],state:{},
         due:now+this.reminder,status:'waiting'}
+      if(this.store.delay(c)!=null) c.timeline.push({kind:'attempt',detail:'Failed delivery',at:iso(now-this.store.delay(c))})
       record(c,'ndr',e.reason_code.replaceAll('_',' ')+' · attempt '+(e.attempt_no??1))
       if (this.store.blocked(c)) this.suppress(c)
       else {
         const result=await respond({event:e,text:null,now:new Date(now),policy:this.store.policy(c)})
-        c.state=result.state
-        c.opening=result.messages
-        if (result.action?.type==='handoff') { c.status='human'; c.due=null }
-        for(const text of c.opening) say(c,'agent',text)
+        if (this.store.blocked(c)) this.suppress(c)
+        else {
+          c.state=result.state
+          c.opening=result.messages
+          if (result.action?.type==='handoff') { c.status='human'; c.due=null }
+          for(const text of c.opening) say(c,'agent',text)
+        }
       }
-      this.store.save(c)
+      const old=previous && this.store.get(previous.id)
+      if (old && ['waiting','human','failed'].includes(old.status)) {
+        old.updated=now
+        interrupt(old)
+        old.due=null
+        old.status='closed'
+        old.state={lang:old.state.lang}
+        record(old,'closed','Superseded by a later delivery attempt')
+        this.store.transaction(()=>{this.store.save(old);this.store.save(c)})
+      } else this.store.save(c)
       return c
     })
   }
 
   suppress(c) {
+    interrupt(c)
     c.status='suppressed'
     c.due=null
     c.state={lang:c.state.lang}
@@ -124,9 +185,7 @@ export class Engine {
 
   async message(id,text) {
     requireThat(typeof text==='string' && text.trim().length && text.length<=1500,400,'Enter 1–1500 characters')
-    return this.serial(id,async()=>{
-      const c=this.store.get(id)
-      requireThat(c,404,'Unknown conversation')
+    return this.withCase(id,async c=>{
       if (this.store.blocked(c)) return []
       const stop=isOptOut(text)
       if (!stop && !['waiting','human'].includes(c.status)) return []
@@ -134,7 +193,7 @@ export class Engine {
       c.updated=this.now()
       c.due=null
       c.replied=true
-      say(c,'customer',text.trim())
+      say(c,'customer',containsPaymentSecret(text)?'[Sensitive details withheld]':text.trim())
       if (c.status==='human' && !stop) { this.store.save(c); return [] }
       const policy=this.store.policy(c)
       const checkPin=async pin=>{
@@ -166,11 +225,12 @@ export class Engine {
         } else {
           record(c,stop?'opt_out':'confirmed',stop?'STOP received · contact blocked':'Customer approved '+type)
           // Commit the immutable command before any attempt. Recovery uses the same ID.
-          c.job={id:this.store.hash('write',c.event.ndr_id,c.event.awb,type),action:result.action,
+          if(stop) interrupt(c)
+          c.job={id:this.store.hash('write',c.scope,c.event.ndr_id,c.event.awb,type),action:result.action,
             messages:result.messages,tries:0}
           c.status=stop?'opted_out':'failed'
           c.due=this.now()+minute
-          if (stop) this.store.optOut(c)
+          if (stop) this.store.optOut(c,other=>this.suppress(other))
           else this.store.save(c)
           return this.dispatch(c)
         }
@@ -181,6 +241,7 @@ export class Engine {
         c.status='human'
         record(c,'handoff','Assigned to desk')
       } else if (c.state.pending) record(c,'proposal','Awaiting confirmation · '+c.state.pending.type)
+      else if(c.state.suggestion) record(c,'dialogue','Local intent hint · '+c.state.suggestion.intent+' · clarification only')
       else record(c,'dialogue',type || 'Collecting details')
       for(const msg of result.messages) say(c,'agent',msg)
       this.store.save(c)
@@ -192,12 +253,19 @@ export class Engine {
     const job=c.job
     const type=job.action.type
     const stop=type==='opt_out'
+    if (!stop && this.store.blocked(c)) {
+      this.suppress(c)
+      this.store.save(c)
+      return []
+    }
     job.tries++
     let replies=[]
     try {
       const receipt=await this.remote(c).write(c.event,job.action,job.id)
       c.updated=this.now()
-      record(c,'write',type+' accepted · '+receipt.status+' · ref '+job.id.slice(0,10))
+      if (type==='reattempt') c.acceptedSlot={date:job.action.date,slot:job.action.slot}
+      const slot=type==='reattempt'?' · '+job.action.date+' '+job.action.slot:''
+      record(c,'write',type+' accepted · '+receipt.status+slot+' · ref '+job.id.slice(0,10))
       if (!stop) {
         c.outcome=type
         c.status='resolved'
@@ -214,6 +282,7 @@ export class Engine {
       if (job.tries===1 && !stop && !this.store.blocked(c)) replies=[notice(c.state.lang,'error')]
       if (stop && job.tries===1) replies=job.messages
     }
+    if (!stop && this.store.blocked(c)) this.suppress(c)
     for (const text of replies) say(c,'agent',text)
     this.store.save(c)
     return output(replies)
@@ -221,8 +290,7 @@ export class Engine {
 
   async tick() {
     for (const {id} of this.store.due(this.now())) {
-      await this.serial(id,async()=>{
-        const c=this.store.get(id)
+      await this.withCase(id,async c=>{
         if (!c || c.due==null || c.due>this.now()) return
         if (c.job) return this.dispatch(c)
         c.updated=this.now()
@@ -244,9 +312,7 @@ export class Engine {
 
   async operate(id,verb,body) {
     if (verb==='message') return this.message(id,body.text)
-    return this.serial(id,async()=>{
-      const c=this.store.get(id)
-      requireThat(c,404,'Unknown case')
+    return this.withCase(id,async c=>{
       c.updated=this.now()
       if (verb==='policy') {
         requireThat(['formal','friendly'].includes(body.tone) && allowed(body.languages,['en','hi','hinglish','ta']) &&
@@ -267,7 +333,7 @@ export class Engine {
           record(c,'release','Agent resumed · waiting for a new customer message')
         } else if (verb==='reply' && c.status==='human') {
           requireThat(typeof body.text==='string' && body.text.trim() && body.text.length<=1500 && c.messages.length<250)
-          requireThat(!/discount|refund|cashback|free|waiv|money back|coupon|promo|chhoot|muft|छूट|रिफंड|मुफ़?्त|तள்ளுபடி|தள்ளுபடி|இலவச|பணம் திரும்ப|https?:|\d{10}/iu.test(body.text.normalize('NFKC')),
+          requireThat(!restrictedReply(body.text),
             400,'Pricing, refunds, links and phone numbers are restricted.')
           say(c,'human',body.text.trim())
         } else requireThat(false,409,'Action unavailable in this state')

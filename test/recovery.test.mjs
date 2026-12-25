@@ -1,0 +1,184 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomBytes,randomUUID} from 'node:crypto'
+import {Engine} from '../engine.mjs'
+import {Store} from '../store.mjs'
+import {TMS} from '../tms.mjs'
+
+const base=Date.parse('2026-12-21T08:00:00+05:30')
+const event=(awb,attempt=1)=>({awb,ndr_id:randomUUID(),attempt_no:attempt,
+  attempted_at:new Date(base-90*60000).toISOString(),brand:'Example',customer:{phone:'9999999999'},
+  address:{city:'Delhi'},reason_code:'CUSTOMER_NOT_REACHABLE',payment_mode:'COD'})
+function fixture(t,options={}) {
+  const store=new Store(':memory:',randomBytes(32))
+  t.after(()=>store.close())
+  const calls=[]
+  let time=base
+  const engine=new Engine(store,{now:()=>time,client:()=>({
+    write:async(e,a,k)=>{calls.push({a,k});return {status:200}},...options
+  })})
+  return {store,engine,calls,advance:ms=>time+=ms}
+}
+
+test('one booking across distinct event IDs for one attempt, later attempts retain a tenant-scoped audit',async t=>{
+  const {engine,store,calls}=fixture(t)
+  const [first,replay]=await Promise.all([engine.start('one',event('A')),engine.start('one',event('A'))])
+  assert.equal(first.id,replay.id)
+  await engine.message(first.id,'Tomorrow morning')
+  await Promise.all([engine.message(first.id,'yes'),engine.message(replay.id,'yes')])
+  assert.equal(calls.length,1)
+  const next=await engine.start('one',event('A',2))
+  assert.notEqual(next.id,first.id)
+  assert.deepEqual(engine.detail(store.get(first.id)).acceptedSlot,{date:'2026-12-22',slot:'morning'})
+  const history=engine.detail(next).shipmentHistory
+  assert.equal(history.length,1)
+  assert.equal(history[0].attempt,1)
+  assert.match(history[0].timeline.find(x=>x.kind==='write').detail,/2026-12-22 morning/)
+  assert.deepEqual(engine.detail(await engine.start('two',event('A'))).shipmentHistory,[])
+  await assert.rejects(engine.start('one',{...first.event,awb:'B'}),{status:502})
+  assert.equal((await engine.start('one',event('A',1))).id,next.id)
+  await engine.message(next.id,'tomorrow evening')
+  await engine.start('one',event('A',3))
+  assert.equal(store.get(next.id).status,'closed')
+  await engine.message(next.id,'yes')
+  assert.equal(calls.length,1)
+})
+
+test('STOP preserves the uncertain job, blocks siblings and retries only opt-out with the original key',async t=>{
+  const attempts=[]
+  const {store,engine,advance}=fixture(t,{write:async(e,a,k)=>{
+    attempts.push({type:a.type,k})
+    if(attempts.length<=2) throw Error('lost response')
+    return {status:200}
+  }})
+  const {id}=await engine.start('one',event('A'))
+  const sibling=await engine.start('one',event('B'))
+  await engine.message(sibling.id,'today evening')
+  await engine.message(id,'tomorrow morning')
+  await engine.message(id,'yes')
+  const ambiguous=store.get(id).job
+  assert.equal(ambiguous.action.type,'reattempt')
+  const stop=await engine.message(id,'STOP')
+  assert.equal(stop.length,1)
+  const c=store.get(id)
+  assert.deepEqual(c.interrupted,ambiguous)
+  assert.equal(c.job.action.type,'opt_out')
+  assert.equal(engine.detail(c).retryable,true)
+  assert.ok(c.timeline.some(x=>x.kind==='review' && x.detail.includes(ambiguous.id.slice(0,10))))
+  assert.equal(store.get(sibling.id).status,'suppressed')
+  assert.equal(store.get(sibling.id).state.pending,undefined)
+  assert.deepEqual(await engine.message(sibling.id,'yes'),[])
+  advance(180000)
+  await engine.tick()
+  assert.equal(store.get(id).messages.length,c.messages.length)
+  assert.equal(engine.detail(store.get(id)).retryable,false)
+  assert.deepEqual(attempts.map(x=>x.type),['reattempt','opt_out','opt_out'])
+  assert.equal(attempts[1].k,attempts[2].k)
+  assert.equal((await engine.start('one',event('C'))).opening.length,0)
+  assert.equal(engine.list('one',{}).metrics.contacted,2)
+})
+
+test('STOP transaction rolls back sibling changes, block and outbox together on storage failure',async t=>{
+  const {engine,store,calls}=fixture(t)
+  const first=await engine.start('one',event('A'))
+  const other=await engine.start('one',event('B'))
+  store.db.exec(`CREATE TRIGGER refuse BEFORE UPDATE ON cases WHEN NEW.status='opted_out'
+    BEGIN SELECT RAISE(ABORT,'disk unavailable'); END`)
+  await assert.rejects(engine.message(first.id,'STOP'),/disk unavailable/)
+  assert.equal(store.blocked(first),false)
+  for(const c of [first,other]) assert.deepEqual(store.get(c.id).messages,c.messages)
+  assert.equal(store.get(other.id).status,'waiting')
+  assert.equal(calls.length,0)
+})
+
+test('a slow PIN check cannot reopen a sibling or send a proposal after STOP',async t=>{
+  const started=Promise.withResolvers(),pin=Promise.withResolvers()
+  const {engine,store}=fixture(t,{checkPin:async()=>{started.resolve();return pin.promise}})
+  const a=await engine.start('one',event('A'))
+  const b=await engine.start('one',event('B'))
+  const pending=engine.message(a.id,'Flat 1, Lake Road, near Mall, PIN 110001')
+  await started.promise
+  await engine.message(b.id,'STOP')
+  pin.resolve(true)
+  assert.deepEqual(await pending,[])
+  assert.equal(store.get(a.id).status,'suppressed')
+  assert.ok(!store.get(a.id).state.pending)
+})
+
+test('metrics count actual openings and include pre-ingestion time, independently of queue filters',async t=>{
+  const {engine,advance}=fixture(t)
+  const {id}=await engine.start('one',event('A'))
+  await engine.start('one',{...event('B'),attempted_at:new Date(base-1800000).toISOString()})
+  await engine.start('one',{...event('C'),attempted_at:'unknown'})
+  await engine.message(id,'pay online')
+  advance(300000)
+  await engine.message(id,'yes')
+  const {metrics,total}=engine.list('one',{status:'human'})
+  assert.equal(total,0)
+  assert.deepEqual(metrics,{contacted:3,timed:2,onTime:1,resolved:1,rescued:1,rescuedPct:33.3,
+    medianMinutes:95,waiting:2,human:0})
+})
+
+test('human takeover blocks multilingual concessions, links and formatted phone numbers',async t=>{
+  const {engine}=fixture(t)
+  const {id}=await engine.start('one',event('A'))
+  await engine.operate(id,'takeover')
+  for(const text of ['We can give you 10% off','Delivery is on us','Paise wapas milenge',
+    'पैसे वापस मिलेंगे','பணத்தை திருப்பித் தருவோம்','+91 99999 99999','re\u200bfund','www.example.com']) {
+    await assert.rejects(engine.operate(id,'reply',{text}),{status:400})
+  }
+  await engine.operate(id,'reply',{text:'I am checking with dispatch.'})
+})
+
+test('sync flags malformed records and ingests the rest, without exposing sync errors to demos',async t=>{
+  const {engine,store}=fixture(t)
+  const key=randomUUID()
+  engine.client=opts=>new TMS({...opts,fetchImpl:async()=>Response.json({
+    items:[null,{...event('A'),brand:null},event('B')],next_page:null
+  })})
+  await engine.poll(key)
+  assert.match(engine.sync.error,/2 invalid/)
+  assert.equal(engine.list('tms:'+store.hash(key),{}).total,1)
+  assert.equal(engine.list('demo:other',{}).sync.error,null)
+})
+
+test('AWB lookup follows cursors with the same filter, ignores unrelated records',async()=>{
+  const seen=[]
+  const client=new TMS({key:randomUUID(),fetchImpl:async url=>{
+    const params=new URL(url).searchParams
+    seen.push([params.get('awb'),params.get('page')])
+    return Response.json(seen.length===1?{items:[event('B')],next_page:2}:{items:[event('A')]})
+  }})
+  assert.equal((await client.find('A')).awb,'A')
+  assert.deepEqual(seen,[['A','1'],['A','2']])
+})
+
+test('recheck civil date after quota wait or retry across IST midnight',async()=>{
+  for(const fill of [true,false]) {
+    let now=Date.parse('2026-12-25T23:59:30+05:30'),writes=0
+    const client=new TMS({key:randomUUID(),clock:{now:()=>now,sleep:async ms=>now+=ms},
+      fetchImpl:async(url,req)=>{
+        if(req.method==='GET') return Response.json({})
+        writes++
+        return new Response(null,{status:503,headers:{'Retry-After':'45'}})
+      }})
+    if(fill) for(let i=0;i<30;i++) await client.shipment('A')
+    await assert.rejects(client.write(event('A'),{type:'reattempt',date:'2026-12-25',slot:'evening'},'same'),
+      {status:400,retryable:false})
+    assert.equal(writes,fill?0:1)
+  }
+})
+
+test('labeled payment secrets never enter stored chat, previews or operator replies, even during takeover',async t=>{
+  const {engine,store}=fixture(t)
+  const {id}=await engine.start('one',event('A'))
+  const [notice]=await engine.message(id,'OTP 123456')
+  assert.match(notice.text,/private/)
+  await engine.operate(id,'takeover')
+  assert.deepEqual(await engine.message(id,'UPI PIN 123456'),[])
+  assert.doesNotMatch(JSON.stringify(engine.list('one',{})),/123456/)
+  await assert.rejects(engine.operate(id,'reply',{text:'Please share your UPI PIN'}))
+  await engine.message(id,'STOP, OTP 123456')
+  assert.doesNotMatch(JSON.stringify(store.get(id)),/123456/)
+  assert.equal(store.get(id).status,'opted_out')
+})

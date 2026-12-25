@@ -18,6 +18,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS queue ON cases(scope,updated DESC);
       CREATE INDEX IF NOT EXISTS timers ON cases(due) WHERE due IS NOT NULL;
       CREATE INDEX IF NOT EXISTS shipments ON cases(scope,awb);
+      CREATE INDEX IF NOT EXISTS contacts ON cases(scope,contact);
       CREATE TABLE IF NOT EXISTS blocked(scope TEXT, contact TEXT, PRIMARY KEY(scope,contact));
       CREATE TABLE IF NOT EXISTS policies(scope TEXT, brand TEXT, config TEXT, PRIMARY KEY(scope,brand));
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
@@ -28,7 +29,18 @@ export class Store {
       this.close()
       throw new Error('Wrong data encryption key')
     }
-    this.saveCase = this.db.prepare(`INSERT INTO cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    // Backfill from sealed transcripts once for databases created by the first pilot.
+    if (!this.db.prepare('PRAGMA table_info(cases)').all().some(x=>x.name==='contacted')) {
+      this.transaction(()=>{
+        this.db.exec('ALTER TABLE cases ADD COLUMN contacted INTEGER; ALTER TABLE cases ADD COLUMN delay INTEGER')
+        const update=this.db.prepare('UPDATE cases SET contacted=?,delay=? WHERE id=?')
+        for(const row of this.db.prepare('SELECT id,payload FROM cases').all()) {
+          const c=this.open(row)
+          update.run(Number(c.opening.length>0),this.delay(c),c.id)
+        }
+      })
+    }
+    this.saveCase = this.db.prepare(`INSERT INTO cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET status=excluded.status,updated=excluded.updated,
       duration=excluded.duration,due=excluded.due,outcome=excluded.outcome,payload=excluded.payload`)
   }
@@ -57,7 +69,18 @@ export class Store {
   save(c) {
     const e = c.event
     this.saveCase.run(c.id,c.scope,e.ndr_id,e.awb,c.contact,c.status,e.brand,e.reason_code,
-      e.address.city,c.created,c.updated,c.duration ?? null,c.due ?? null,c.outcome ?? null,this.seal(c))
+      e.address.city,c.created,c.updated,c.duration ?? null,c.due ?? null,c.outcome ?? null,this.seal(c),
+      Number(c.opening.length>0),this.delay(c))
+  }
+
+  delay(c) {
+    const elapsed=c.created-Date.parse(c.event.attempted_at)
+    return Number.isFinite(elapsed) && elapsed>=0 ? elapsed : null
+  }
+
+  shipment(scope,awb,except='') {
+    return this.db.prepare('SELECT id,payload FROM cases WHERE scope=? AND awb=? AND id<>? ORDER BY created,rowid')
+      .all(scope,awb,except).map(row=>this.open(row))
   }
 
   get(id) { return this.open(this.db.prepare('SELECT id,payload FROM cases WHERE id=?').get(id)) }
@@ -67,16 +90,29 @@ export class Store {
   blocked(c) {
     return !!this.db.prepare('SELECT 1 FROM blocked WHERE scope=? AND contact=?').get(c.scope,c.contact)
   }
-  optOut(c) {
+  transaction(fn) {
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      this.db.prepare('INSERT OR IGNORE INTO blocked VALUES (?,?)').run(c.scope,c.contact)
-      this.save(c)
+      fn()
       this.db.exec('COMMIT')
     } catch (e) {
       this.db.exec('ROLLBACK')
       throw e
     }
+  }
+  optOut(c,suppress) {
+    this.transaction(()=>{
+      this.db.prepare('INSERT OR IGNORE INTO blocked VALUES (?,?)').run(c.scope,c.contact)
+      const others=this.db.prepare(`SELECT id,payload FROM cases WHERE scope=? AND contact=?
+        AND id<>? AND status IN ('waiting','human','failed')`).all(c.scope,c.contact,c.id)
+      for(const row of others) {
+        const sibling=this.open(row)
+        sibling.updated=c.updated
+        suppress(sibling)
+        this.save(sibling)
+      }
+      this.save(c)
+    })
   }
   policy(c, value) {
     const args = [c.scope,c.event.brand]
@@ -102,14 +138,16 @@ export class Store {
     const total = this.db.prepare('SELECT count(*) AS n'+where).get(...args).n
     const rows = this.db.prepare('SELECT id,payload'+where+' ORDER BY updated DESC,rowid DESC LIMIT ? OFFSET ?')
       .all(...args, Math.min(200,Math.max(1,parseInt(params.limit)||100)), Math.max(0,parseInt(params.offset)||0))
-    const all = this.db.prepare('SELECT reason,brand,status,duration,outcome FROM cases WHERE scope=?').all(scope)
-    const times = all.filter(c => c.duration!=null).map(c=>c.duration).sort((a,b)=>a-b)
+    const all = this.db.prepare('SELECT reason,brand,status,duration,outcome,contacted,delay FROM cases WHERE scope=?').all(scope)
+    const times = all.filter(c => c.duration!=null).map(c=>c.duration+(c.delay??0)).sort((a,b)=>a-b)
     const n = times.length
     const rescued = all.filter(c=>['reattempt','address_update','prepaid'].includes(c.outcome)).length
-    const contacted = all.filter(c=>c.status!=='suppressed').length
+    const contacted = all.filter(c=>c.contacted).length
+    const timed = all.filter(c=>c.contacted && c.delay!=null)
     const unique = k=>[...new Set(all.map(c=>c[k]))].sort()
     return {total, items:rows.map(row=>this.open(row)), brands:unique('brand'), reasons:unique('reason'),
       metrics:{contacted, resolved:n, rescued, rescuedPct: Math.round(1000*rescued/(contacted||1))/10,
+        timed:timed.length,onTime:timed.filter(c=>c.delay<=1800000).length,
         medianMinutes:n ? Math.round((times[Math.floor((n-1)/2)]+times[Math.floor(n/2)])/120000) : 0,
         waiting:all.filter(c=>c.status==='waiting').length, human:all.filter(c=>c.status==='human').length}}
   }

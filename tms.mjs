@@ -101,17 +101,22 @@ async function decode(response, isWrite) {
 }
 
 // The brief specifies next_page but leaves the envelope unspecified.
-function eventPage(body) {
+function eventPage(body,onInvalid) {
   const data = body?.data ?? body
   const events = Array.isArray(data) ? data :
     data?.events ?? data?.items ?? data?.ndrs ?? data?.results ?? data?.records ??
     (data?.awb ? [data] : data?.ndr?.awb ? [data.ndr] : null)
-  if (!Array.isArray(events) || events.some(e => !e || typeof e.awb !== 'string' ||
-    typeof e.reason_code !== 'string' || !e.reason_code || (e.status != null && typeof e.status !== 'string')))
-    throw new TMSError('Invalid TMS event list')
+  if (!Array.isArray(events)) throw new TMSError('Invalid TMS event list')
+  const valid=events.filter(e=>{
+    if(e && typeof e.awb==='string' && typeof e.reason_code==='string' && e.reason_code &&
+      (e.status==null || typeof e.status==='string')) return true
+    if(!onInvalid) throw new TMSError('Invalid TMS event list')
+    onInvalid()
+    return false
+  })
   const next = body?.next_page ?? data?.next_page ?? body?.pagination?.next_page ??
     data?.pagination?.next_page ?? null
-  return { events, next }
+  return { events:valid, next }
 }
 
 export class TMS {
@@ -163,6 +168,8 @@ export class TMS {
       let status = 0
       let error
       try {
+        // A quota wait or retry can cross midnight in India. Never shift a date.
+        if (operation==='reattempt') deliveryBody(null,{type:operation,...payload},this.#clock.now())
         const response = await this.#fetch(this.#base + path,
           { ...request, signal: AbortSignal.timeout(this.#timeout) })
         status = response.status
@@ -202,15 +209,18 @@ export class TMS {
 
   async find(awb) {
     shipmentPath(awb)
-    const query = new URLSearchParams({ awb, status: 'open', page: '1', per_page: '50' })
-    const { events } = eventPage(await this.#request('find', '/v1/ndr?' + query))
-    return events.find(e => e.awb === awb && e.status?.toLowerCase() !== 'closed') ?? null
+    for await (const events of this.pages(undefined,awb)) {
+      const match=events.find(e=>e.awb===awb)
+      if (match) return match
+    }
+    return null
   }
 
-  async *pages() {
+  async *pages(onInvalid,awb) {
     for (let page = 1; ; ) {
       const query = new URLSearchParams({ status: 'open', page: String(page), per_page: '50' })
-      const { events, next } = eventPage(await this.#request('list', '/v1/ndr?' + query))
+      if(awb) query.set('awb',awb)
+      const { events, next } = eventPage(await this.#request(awb?'find':'list', '/v1/ndr?' + query),onInvalid)
       yield events.filter(e => e.status?.toLowerCase() !== 'closed')
       if (next == null) return
       if (!/^\d+$/.test(next) || !Number.isSafeInteger(+next) || +next <= page || +next > 10000)
