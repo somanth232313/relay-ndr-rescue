@@ -1,0 +1,56 @@
+# Five-minute demonstration
+
+1. **Problem, 30 seconds.** The desk reaches about 35% of customers.
+   A late call can lose the order. The pilot's target is a first chat within
+   30 minutes, with less than 24% RTO in the agreed cohort after four weeks.
+2. **Correction, 90 seconds.** Start with the pending evening delivery.
+   Type “No, morning instead”. Read back the exact date. Show that no write
+   happened before “Yes, correct”. Then show the receipt and updated metrics.
+3. **A real constraint, 60 seconds.** Start an address case with an invalid
+   five-digit PIN. Fix the PIN, check the serviceability event and approve.
+   Name the environment. Public training cases use local simulated receipts.
+   For real integration use an authorized sandbox tenant and its shipment
+   timeline. Never paste keys into a screen share.
+4. **Desk control, 60 seconds.** Take over an active case. Send a customer
+   message and demonstrate bot silence. Reply as ops. Send STOP from the
+   customer window, show the blocked controls and explain suppression.
+5. **Proof, 60 seconds.** Show the lost-response transport test and the
+   replay report, including Sunday's conflicting labels. Explain why the
+   UI counts rescue opportunities and how delivery scans will measure lift.
+
+If connectivity drops, run the local demo and offline tests. Explain which
+requests are simulated. This backup does not replace the required live link.
+
+## Walkthrough questions
+
+**The ops head says a customer was booked for the wrong day. What now?**
+
+“I’ll ask dispatch to hold this shipment and have the desk verify the slot
+with the customer if contact is permitted. I’ll compare their last message,
+the proposed date in IST, confirmation, command reference and courier
+timeline. If the TMS accepted an earlier request, replaying under a fresh key
+could double-book the courier. We’ll reconcile before a manual correction.
+If this affects other shipments, I’ll pause the affected workflow, identify
+other cases with the same pattern, give you an incident update and add the
+failing exchange to regression tests before re-enabling it.”
+
+**Why skip voice calls?** The phone number is sensitive, prior consent matters
+and the desk specified one reminder. A working web channel, native scripts
+and safe PIN validation are the higher-confidence pilot commitments.
+
+**What would you measure in week one?** Time from NDR to first chat, positive
+reply rate, unresolved queue age, opt-outs, invalid slots, language-specific
+errors, human review burden, duplicate writes and next-attempt delivery scans.
+Reconcile RTO denominators with the client and randomize within comparable
+cohorts before drawing causal conclusions.
+
+**What would you improve?** Verify real service responses, test language
+coverage on independently annotated exchanges, and join courier scans to
+measure incremental deliveries. Require native-speaker and privacy review
+before real customer rollout.
+
+## Submission text · three lines
+
+Relay helps recover failed COD deliveries in English, Hinglish, Hindi and Tamil, with confirmed changes and human takeover.
+A local intent model helps clarify requests. Node and SQLite persist confirmed TMS actions and replay uncertain writes with the same key.
+Next I would verify delivery lift and true cost per rescue using courier scans and a randomized pilot.

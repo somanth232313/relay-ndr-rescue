@@ -1,0 +1,182 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {Store} from '../store.mjs'
+import {createApp,httpAdapter} from '../server.mjs'
+import {Engine} from '../engine.mjs'
+import {TMS} from '../tms.mjs'
+import {Readable} from 'node:stream'
+
+const base=Date.parse('2026-12-21T03:00:00Z')
+const event=(awb,phone='9999999999')=>({awb,ndr_id:'NDR'+awb,customer:{phone,preferred_language:'en'},
+  brand:'Plum',reason_code:'CUSTOMER_NOT_REACHABLE',address:{city:'Chennai',line1:'Private Street'},payment_mode:'COD'})
+const store=t=>{const s=new Store(':memory:',randomBytes(32)); t.after(()=>s.close());return s}
+function api(handle) {
+  return async (path,data,headers={},status=200)=>{
+    const response=await handle(new Request('http://localhost'+path,{method:data==null?'GET':'POST',
+      headers:{'Content-Type':'application/json',...headers},body:data==null?undefined:JSON.stringify(data)}))
+    const result=await response.json()
+    assert.equal(response.status,status,JSON.stringify(result.error))
+    return result
+  }
+}
+const endpoint='/api/eval/conversations'
+test('exact hooks through TMS adapter handle two simultaneous confirmations and a lost ACK',async t=>{
+  const db=store(t)
+  let time=base
+  const clock={now:()=>time,sleep:async ms=>time+=ms}
+  const keys=new Set()
+  const sent=[]
+  const key=randomBytes(32).toString('hex')
+  const client=opts=>new TMS({...opts,clock,fetchImpl:async(url,init)=>{
+    assert.equal(init.headers.Authorization,'Bearer '+key)
+    const u=new URL(url)
+    if (u.pathname==='/v1/ndr') return Response.json({items:[event(u.searchParams.get('awb'))]})
+    assert.equal(u.pathname,'/v1/shipments/A1/reattempt')
+    keys.add(init.headers['Idempotency-Key'])
+    sent.push(JSON.parse(init.body))
+    if(sent.length===1) throw Error('simulated response loss')
+    return Response.json({ok:true})
+  }})
+  const app=createApp(db,{EVAL_ENABLED:'true'},{client,now:clock.now})
+  const request=api(app.handle)
+  const payload={awb:'A1',tms_api_key:key}
+  const start=await request(endpoint,payload)
+  assert.deepEqual(Object.keys(start).sort(),['conversation_id','messages'])
+  assert.equal((await request(endpoint,payload)).conversation_id,start.conversation_id)
+  const send=text=>request(endpoint+'/'+start.conversation_id+'/messages',{text})
+  assert.match((await send('tomorrow morning')).messages[0].text,/2026-12-22/)
+  assert.match((await send('No, evening instead')).messages[0].text,/evening/)
+  assert.equal(sent.length,0)
+  const responses=await Promise.all([send('Yes'),send('Yes')])
+  assert.deepEqual(responses.map(r=>r.messages.length),[1,0])
+  assert.equal(sent.length,2)
+  assert.equal(keys.size,1)
+  assert.deepEqual(sent[0],sent[1])
+  assert.equal(sent[0].slot,'evening')
+  const c=db.get(start.conversation_id)
+  assert.equal(c.status,'resolved')
+  assert.equal(c.timeline.filter(x=>x.kind==='transport').length,2)
+  const visible=JSON.stringify(app.engine.detail(c))
+  for(const secret of [key,'9999999999','Private Street']) assert.ok(!visible.includes(secret))
+  assert.ok(!Buffer.from(db.db.prepare('SELECT payload FROM cases').get().payload).includes(key))
+})
+
+test('single reminder, durable handoff, operator pause, contact-wide STOP and no further reminders',async t=>{
+  const db=store(t)
+  const calls=[]
+  let now=base
+  const engine=new Engine(db,{now:()=>now,reminder:100,handoff:100,client:()=>({
+    write:async(e,a)=>{calls.push(a.type); return {status:200}}
+  })})
+  const {id}=await engine.start('one',event('A'))
+  now+=100
+  await Promise.all([engine.tick(),engine.tick()])
+  assert.equal(db.get(id).messages.length,2)
+  now+=100
+  await engine.tick()
+  assert.equal(db.get(id).status,'human')
+  assert.deepEqual(await engine.message(id,'tomorrow evening'),[])
+  await assert.rejects(engine.operate(id,'reply',{text:'Free delivery'}))
+  await engine.operate(id,'reply',{text:'Checking with our team.'})
+  const other=await engine.start('one',event('B'))
+  assert.equal((await engine.message(id,'STOP')).length,1)
+  assert.deepEqual(await engine.message(id,'STOP'),[])
+  await assert.rejects(engine.operate(id,'reply',{text:'hi'}))
+  now+=200
+  await engine.tick()
+  assert.deepEqual(calls,['opt_out'])
+  assert.equal(db.get(other.id).messages.length,1)
+  assert.equal((await engine.start('one',event('C'))).opening.length,0)
+  assert.equal((await engine.start('two',event('C'))).opening.length,1)
+})
+
+test('persistent retry reuses identical command after store restart and reports no premature success',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'relay-test-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const path=join(dir,'db.sqlite'), key=randomBytes(32)
+  let now=base
+  const jobs=[]
+  const opts={now:()=>now,client:()=>({write:async(e,a,k)=>{
+    jobs.push({a,k})
+    if (jobs.length===1) throw Object.assign(Error('timeout'),{retryable:true})
+    return {status:200}
+  }})}
+  const first=new Store(path,key)
+  const before=new Engine(first,opts)
+  const {id}=await before.start('tenant',event('ship'),'test-secret')
+  await before.message(id,'online payment')
+  await before.message(id,'yes')
+  assert.equal(first.get(id).status,'failed')
+  assert.ok(!first.get(id).outcome)
+  first.close()
+  assert.throws(()=>new Store(path,randomBytes(32)),/Wrong data/)
+  const second=new Store(path,key)
+  now+=150000
+  await new Engine(second,opts).tick()
+  assert.equal(second.get(id).outcome,'prepaid')
+  assert.equal(jobs.length,2)
+  assert.deepEqual(jobs[0],jobs[1])
+  second.close()
+})
+
+test('demo is isolated, bearer chat cannot operate the desk, brand rules bind stale drafts',async t=>{
+  const db=store(t)
+  const {handle}=createApp(db)
+  const request=api(handle)
+  const res=await handle(new Request('http://relay/api/ops'))
+  const auth={Cookie:res.headers.get('Set-Cookie').split(';')[0]}
+  const list=await res.json(), id=list.items[0].id
+  assert.equal(list.mode,'demo')
+  assert.equal(list.metrics.contacted,12)
+  assert.equal(list.items[0].action,'reattempt')
+  const path='/api/ops/'+id
+  const d=await request(path,null,auth)
+  const token={Authorization:'Bearer '+d.chatToken}
+  await request(path,null,token,404)
+  await request('/api/chat/'+id,null,{},404)
+  await request('/api/ops?status=waiting&limit=1',null,auth).then(x=>assert.equal(x.items.length,1))
+  await request(path+'/policy',{...d.policy,allowedActions:['prepaid']},auth)
+  const updated=await request('/api/chat/'+id,{text:'Yes'},token)
+  assert.equal(updated.status,'human')
+  assert.ok(!('timeline' in updated))
+  await request(path+'/reply',{text:'Let me check'},auth)
+  await request(path+'/release',{},auth)
+  await request(path+'/takeover',{},auth)
+  const c=await request('/api/ops/new',{reason:'COD_NOT_READY',lang:'ta',brand:'Plum'},auth)
+  assert.match(c.messages[0].text,/\p{Script=Tamil}/u)
+  await request(endpoint+'/'+id+'/messages',{text:'yes'},auth,404)
+})
+
+test('desk authentication, eval gating, malformed input and oversized request rejection',async t=>{
+  const db=store(t)
+  const env={OPS_PASSWORD:'test-only-operator-phrase',TMS_API_KEY:'local-fixture'}
+  const {handle}=createApp(db,env)
+  const request=api(handle)
+  await request('/api/ops',null,{'X-Relay-Desk':'1'},401)
+  const desk=await request('/api/ops',null,{'X-Relay-Desk':'1',Authorization:'Basic '+Buffer.from('ops:'+env.OPS_PASSWORD).toString('base64')})
+  assert.equal(desk.mode,'sandbox')
+  assert.equal(desk.total,0)
+  await request(endpoint,{}, {},404)
+  await request(endpoint,{'text':'x'.repeat(20000)}, {},413)
+  await request(endpoint,{}, {'Sec-Fetch-Site':'cross-site'},403)
+  await request(endpoint,{}, {'Content-Type':'text/plain'},415)
+  const enabled=api(createApp(db,{EVAL_ENABLED:'true'}).handle)
+  await enabled(endpoint,{awb:'../A',tms_api_key:'no'}, {},400)
+  await enabled(endpoint,{awb:'safe',tms_api_key:'x\nY'}, {},400)
+  await enabled(endpoint,[],{},400)
+})
+
+test('server adapter serves page assets, chat shell, health, and blocks private files',async t=>{
+  const {handle}=createApp(store(t))
+  for(const path of ['/','/chat/dummy','/app.js','/pattern.svg','/style.css','/healthz','/.env','/data/relay.sqlite']) {
+    const req=Object.assign(Readable.from([]),{method:'GET',headers:{},url:path,socket:{}})
+    let status,body
+    await httpAdapter(handle)(req,{writeHead(code){status=code},end(data){body=data}})
+    assert.equal(status,path==='/.env'||path.startsWith('/data/')?404:200,path)
+    assert.ok(body?.length>0)
+  }
+})

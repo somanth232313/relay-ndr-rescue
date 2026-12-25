@@ -1,0 +1,59 @@
+// Isolated, interactive training environment. The same Engine drives the sandbox.
+import {randomInt, randomUUID} from 'node:crypto'
+import {Engine, requireThat} from './engine.mjs'
+
+const brands=['Wakefit','Plum','boAt','Bewakoof','Mamaearth','Snitch','Sugar Cosmetics','The Souled Store']
+const reasons=['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTOMER_REFUSED','FUTURE_DELIVERY_REQUESTED']
+const cities=['Bengaluru','Mumbai','Chennai','Pune','Delhi','Lucknow','Hyderabad','Patna']
+
+export function demoClient(store) {
+  store.db.exec('CREATE TABLE IF NOT EXISTS demo_writes(id TEXT PRIMARY KEY, action TEXT)')
+  return {
+    async checkPin(pin) {
+      // Demonstration coverage only. Never used in the remote sandbox.
+      return /^(?:11|22|40|41|50|56|60|64|80)\d{4}$/.test(pin)
+    },
+    async write(event,action,id) {
+      store.db.prepare('INSERT OR IGNORE INTO demo_writes VALUES (?,?)').run(id,action.type)
+      return {status:200}
+    }
+  }
+}
+
+export async function newDemo(engine,scope,{reason,lang,brand},index=0) {
+  requireThat(scope.startsWith('demo:') && brands.includes(brand) && reasons.includes(reason) &&
+    ['hi','en','ta','hinglish'].includes(lang))
+  const awb='DLY'+randomInt(100000000,999999999)
+  const event={awb, ndr_id:randomUUID(),brand,reason_code:reason,attempt_no:index%2+1,
+    attempted_at:new Date(engine.now()-240000).toISOString(),cod_amount:[849,1299,499,749,899,1549][index%6],
+    payment_mode:'COD',address:{city:cities[index%cities.length]},customer:{preferred_language:lang}}
+  return engine.start(scope,event)
+}
+
+export async function seed(engine,scope) {
+  return engine.serial(scope,async()=>{
+    if (engine.store.db.prepare('SELECT 1 FROM cases WHERE scope=? LIMIT 1').get(scope)) return
+    let time=engine.now()
+    const runner=new Engine(engine.store,{client:engine.client, now:()=>time})
+    // Customer inputs only. Outcomes, timings, actions and KPIs come from the engine.
+    const scenarios=[
+      [0,'en',null], [1,'hi'], [2,'ta','ஆன்லைனில் பணம் செலுத்தலாமா?'],
+      [4,'hinglish','Operator se baat karna hai'], [1,'en','Flat 7, Park Road, near SBI ATM, PIN 560038','Yes'],
+      [2,'en','Can I pay online?','Yes'], [3,'en','I never ordered this','Yes'],
+      [0,'hi','एजेंट से बात करनी है'], [1,'en','House 8, Lake Road'], [3,'en','STOP'],
+      [4,'ta'], [2,'hinglish','Online karna hai','Haan sahi hai']
+    ]
+    for(let i=scenarios.length-1;i>=0;i--) {
+      const [code,lang,...turns]=scenarios[i]
+      time=engine.now()-(i*4+1)*60000
+      const target=time
+      if (turns.length>1) time-=(i+4)*60000
+      const c=await newDemo(runner,scope,{reason:reasons[code],lang,brand:brands[i%brands.length]},i)
+      for(const input of turns) {
+        time+=Math.max(10000,(target-time)/2)
+        const sunday=new Date(time+86400000+19800000).getUTCDay()===0
+        await runner.message(c.id,input ?? (sunday?'Day after tomorrow evening please':'Tomorrow evening please'))
+      }
+    }
+  })
+}
