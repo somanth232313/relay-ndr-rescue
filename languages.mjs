@@ -1,6 +1,8 @@
 // Agent copy is reviewed locally. Dynamic values come from validated slots only.
 export const phrases = {
   en: {
+    askPayment: 'Would you like to pay online or choose another delivery slot?',
+    askReturn: 'Would you like a return to sender or another delivery attempt?',
     formal: 'Hello, this is Dellivery.',
     friendly: 'Hi! Dellivery here.',
     CUSTOMER_NOT_REACHABLE: 'We missed you on our delivery attempt.',
@@ -38,6 +40,8 @@ export const phrases = {
     error: 'I can’t confirm that change right now. Our delivery team needs to review it.'
   },
   hi: {
+    askPayment: 'ऑनलाइन भुगतान करना चाहेंगे या डिलीवरी का दूसरा समय चुनेंगे?',
+    askReturn: 'सामान वापस भेजें या डिलीवरी का दोबारा प्रयास करें?',
     formal: 'नमस्कार, मैं डेलिवरी की ओर से बात कर रहा हूँ।',
     friendly: 'नमस्ते! डेलिवरी से संदेश है।',
     CUSTOMER_NOT_REACHABLE: 'डिलीवरी के समय आपसे संपर्क नहीं हो पाया।',
@@ -75,6 +79,8 @@ export const phrases = {
     error: 'अभी बदलाव की पुष्टि नहीं हो सकी। डिलीवरी टीम को इसकी जाँच करनी होगी।'
   },
   hinglish: {
+    askPayment: 'Online payment karna hai ya delivery ka doosra slot chahiye?',
+    askReturn: 'Parcel return karein ya dobara bhejein?',
     formal: 'Namaste, Dellivery ki taraf se message hai.',
     friendly: 'Hi! Dellivery se message hai.',
     CUSTOMER_NOT_REACHABLE: 'Delivery ke waqt aapse baat nahi ho paayi.',
@@ -112,6 +118,8 @@ export const phrases = {
     error: 'Abhi change confirm nahi ho paaya. Delivery team ko check karna hoga.'
   },
   ta: {
+    askPayment: 'இணையத்தில் பணம் செலுத்த விரும்புகிறீர்களா அல்லது வேறு விநியோக நேரம் வேண்டுமா?',
+    askReturn: 'பார்சலைத் திருப்பி அனுப்பவா அல்லது மீண்டும் கொண்டு வரவா?',
     formal: 'வணக்கம், டெல்லிவரியின் சார்பாகத் தொடர்பு கொள்கிறோம்.',
     friendly: 'வணக்கம்! டெல்லிவரியிலிருந்து ஒரு செய்தி.',
     CUSTOMER_NOT_REACHABLE: 'பார்சல் கொடுக்க வந்தபோது உங்களைத் தொடர்பு கொள்ள முடியவில்லை.',

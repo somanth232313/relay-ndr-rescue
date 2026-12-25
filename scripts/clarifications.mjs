@@ -36,7 +36,7 @@ let hints=0,matches=0,missing=0,incorrect=0,abstained=0,unsafe=0
 for(const [expected,examples] of Object.entries(groups)) {
   for(const text of examples) {
     const result=await respond({event,text,now:new Date('2026-12-21T03:00:00Z')})
-    const key={address:'address_update',schedule:'reattempt',COD_NOT_READY:'prepaid',CUSTOMER_REFUSED:'rto',no_promise:'no_promise'}
+    const key={askPayment:'prepaid',askReturn:'rto',address:'address_update',schedule:'reattempt',COD_NOT_READY:'prepaid',CUSTOMER_REFUSED:'rto',no_promise:'no_promise'}
     const template=Object.keys(key).find(k=>notice(result.state.lang,k)===result.messages[0])
     const hint=key[template]??'abstain'
     if(result.state.suggestion) hints++

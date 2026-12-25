@@ -109,3 +109,15 @@ test('an acknowledgement cannot double as an address landmark', async()=>{
     assert.equal((await send('City Mall',r.state)).state.pending?.landmark,'City Mall',text)
   }
 })
+
+test('a cash shortage can clarify payment but never asserts an unknown failure or authorizes a conversion',async()=>{
+  const first=await send('I have no cash')
+  assert.equal(first.state.suggestion.intent,'prepaid')
+  assert.match(first.messages[0],/pay online/)
+  assert.doesNotMatch(first.messages[0],/wasn’t ready/)
+  assert.equal(first.state.pending,undefined)
+  assert.equal((await send('yes',first.state)).action,undefined)
+  assert.equal((await send('I have no cash',{}, {policy:{allowedActions:['rto']}})).action.type,'handoff')
+  assert.equal((await send('I have no money')).action.type,'redirect')
+  assert.equal((await send('பணத்தை திருப்பித் தரவும்')).action.type,'no_promise')
+})

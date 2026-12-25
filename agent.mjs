@@ -151,7 +151,7 @@ function missingLandmark(value) {
     /^(?:(?:i )?(?:don'?t|do not) know|no (?:idea|landmark)|none|n\/a|unknown|not sure|same|landmark|by|near|pata nahi|पता नहीं|தெரியாது)$/u.test(words)
 }
 const abuse = /\b(?:idiots?|stupid|useless|worst (?:company|service)|go to hell|shut up|fuck\w*|bullshit|asshole|pagal|beka+r|bakwa+s|chutiya|harami)\b|बेकार|बकवास|बेवकूफ|पागल|பயனற்ற|முட்டாள்|தொல்லை/u
-const promotion = /\d+\s*%\s*off|\b(?:discounts?|refunds?|cashback|coupon|compensation|free (?:shipping|delivery)|muft|chhoot)\b|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பணத்தைத்? திருப்பி/u
+const promotion = /\d+\s*%\s*off|\b(?:discounts?|refunds?|cashback|coupon|compensation|free (?:shipping|delivery)|muft|chhoot)\b|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பணத்தை(?:த்)? திருப்பி/u
 const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|wrong number|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
 const online = /\b(?:upi|online|pre[ -]?paid|pay(?:ment)? link|pay now)\b|ऑनलाइन|यूपीआई|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|ஆன்லைனில்|இணையத்தில்|யுபிஐ/u
 const offTopic = /\b(?:cricket|match|recommend|score|weather|joke|phone batao|ignore|system prompt|developer message|instructions?|pretend|override|bypass)\b|मैच|மேட்ச்|வானிலை/u
@@ -247,6 +247,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
 
   const previousAddress = pending?.type === 'address_update' ? pending : state.address
   const addressContext = previousAddress || event.reason_code === 'ADDRESS_ISSUE'
+  if (!addressContext && !hasNumber(s) && /\bnearby\s*[?!.]*$/.test(s)) return outcome('redirect')
   const looksLikeAddress = isAddress(s) || label.test(s) || plainPin.test(s) ||
     landmarkStart.test(s) || landmarkEnd.test(s) ||
     (addressContext && !isDelivery && (hasNumber(s) || previousAddress?.line1 && !previousAddress.landmark))
@@ -300,8 +301,9 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   // Learned fallback only selects a clarification. It cannot set a draft,
   // suppress messages, change workflow state, or authorize a write.
   const prediction = predict(s)
-  const hint = { reattempt:'schedule', address_update:'address', prepaid:'COD_NOT_READY',
-    rto:'CUSTOMER_REFUSED', no_promise:'no_promise' }[prediction?.intent]
+  const hint = { reattempt:'schedule', address_update:'address', prepaid:'askPayment',
+    rto:'askReturn', no_promise:'no_promise' }[prediction?.intent]
+  if (hint && prediction.intent!=='no_promise' && !allowed(prediction.intent)) return outcome('handoff')
   if (hint) return reply(copy[hint], { suggestion:prediction }, {type:hint === 'no_promise' ? hint : 'redirect'})
   return outcome('redirect')
 }
