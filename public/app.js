@@ -190,6 +190,9 @@ function renderDetails(d) {
   const booking = pending || d.acceptedSlot;
   const slot = booking?.date && booking.slot ? day(booking.date) + ' · ' + booking.slot : '';
   const caption = d.status === 'failed' ? 'Unconfirmed update' : pending ? 'Awaiting confirmation' : 'Outcome';
+  const proof = d.simulation?.attempts
+    ? `${d.simulation.attempts} requests · ${d.simulation.effects} new courier record${d.simulation.effects === 1 ? '' : 's'}`
+    : 'The first write response will be lost.';
   const fields = [
     ['Brand', d.brand], ['City', d.city], ['Attempt', d.attempt ? '#' + d.attempt : '—'],
     ['Cash on delivery', d.amount != null ? '₹' + number(d.amount) : '—'], ['Language', languages[d.lang] || d.lang]
@@ -207,6 +210,7 @@ function renderDetails(d) {
       <button class="plain" data-action="copy" title="Copy AWB" aria-label="Copy AWB">${icon('copy', 15)}</button></div>
     <div class="reason">${icon('box', 16)}${esc(reasons[d.reason] || d.reason)}</div>
     <dl>${fields.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
+    ${d.simulation ? `<div class="simulation"><b>Lost response demo</b><br>${esc(proof)}</div>` : ''}
     ${outcome ? `<div class="outcome ${d.status === 'failed' ? 'unconfirmed' : ''}"><small>${caption}</small><b>${esc(outcomes[outcome] || titleCase(outcome))}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}</div>` : ''}
     ${d.status === 'opted_out' && d.retryable ? '<div class="outcome unconfirmed"><b>Opt-out sync pending</b><span>Messages are blocked locally.</span><button data-action="retry">Retry opt-out sync</button></div>' : ''}
     <div class="line timeline-title">${icon('timeline')}<h2>Timeline</h2><small>IST</small></div>
@@ -454,7 +458,8 @@ function showModal(kind) {
     '<p>Start a simulated failed delivery in this workspace.</p>' +
     select('Brand', 'brand', byName(list.brands), brand) +
     select('Failure reason', 'reason', reasons, 'CUSTOMER_NOT_REACHABLE') +
-    select('Customer language', 'lang', languages, 'en') :
+    select('Customer language', 'lang', languages, 'en') +
+    '<label class="loss-toggle"><input type="checkbox" name="simulateLoss">Simulate a lost response after the courier records a change</label>' :
     `<p>Manage the agent’s behavior for <strong>${esc(brand)}</strong> shipments. Select a different brand in the inbox to edit its rules.</p>` +
     select('Tone', 'tone', {friendly: 'Friendly', formal: 'Formal'}, policy.tone) +
     checks('Languages', 'languages', Object.keys(languages)) +

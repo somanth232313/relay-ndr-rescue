@@ -180,6 +180,9 @@ select { border-radius: 9px; border: 1px solid #d6e0db; padding: 10px; backgroun
 fieldset { display: grid; grid-template-columns: 1fr 1fr; border: 0; margin: 0; gap: 10px; padding: 9px 0 0; }
 legend { padding: 0; }
 fieldset label { display: flex !important; align-items: center; font-weight: 400 !important; }
+#sheet-body .loss-toggle { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.loss-toggle input { flex-shrink: 0; }
+.simulation { margin: 14px 0; padding: 10px 12px; color: #443180; background: #f2efff; border-radius: 9px; font-size: 13px; }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
 #feedback { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; font-size: 14px; box-shadow: 0 8px 28px #1a2a211a; padding: 12px 19px; border-radius: 12px; max-width: 95%; z-index: 6; overflow-wrap: anywhere; }
 #feedback.error { background: #fff2e9; border: 1px solid #edc0ab; }

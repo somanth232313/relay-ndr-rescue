@@ -1,5 +1,5 @@
 // Optional, local-only Chrome regression. Run with Node 24.4+ and Chrome on PATH.
-import { mkdtempDisposable } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -12,25 +12,24 @@ import { demoClient } from '../demo.mjs'
 import { createApp, httpAdapter } from '../server.mjs'
 
 const store = new Store(':memory:', randomBytes(32))
-const demo = demoClient(store)
 let optOutTries = 0, testRetry = false
-const app = createApp(store, {}, {client:()=>({
-  ...demo,
+const app = createApp(store, {}, {client:opts=>({
+  ...demoClient(store,opts),
   async write(event,action,id) {
     if (testRetry && action.type==='opt_out' && ++optOutTries===1) throw new Error('Simulated outage')
-    return demo.write(event,action,id)
+    return demoClient(store,opts).write(event,action,id)
   }
 })})
 const server = createServer(httpAdapter(app.handle)).listen(0,'127.0.0.1')
 await once(server,'listening')
 const base = 'http://127.0.0.1:' + server.address().port
-await using profile = await mkdtempDisposable(tmpdir()+'/relay-chrome-')
+const profile = await mkdtemp(tmpdir()+'/relay-chrome-')
 const chrome = spawn(process.env.CHROME || 'google-chrome', [
   '--headless','--disable-background-networking','--no-first-run','--disable-default-apps',
   '--disable-sync','--disable-component-update','--disable-extensions','--disable-dev-shm-usage',
   '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--no-proxy-server',
-  '--remote-debugging-pipe','--user-data-dir='+profile.path
-], {stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env,XDG_CONFIG_HOME:profile.path}})
+  '--remote-debugging-pipe','--user-data-dir='+profile
+], {stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env,XDG_CONFIG_HOME:profile}})
 chrome.on('error',()=>console.error('Set CHROME to the Chrome executable path.'))
 
 let sessionId, seq = 0, buffer = ''
@@ -145,6 +144,17 @@ try {
   console.log('Inbox, filters, confirmation and shipment history passed')
 
   await click('#new-case')
+  await click('[name=simulateLoss]')
+  await click('#sheet-body button')
+  await until('document.querySelector(".simulation")')
+  for(let step=0;step<2;step++) {
+    await click('#suggest button')
+    await click('#send')
+    if(step===0) await until('document.querySelector("#suggest button")?.textContent.includes("Yes")')
+  }
+  await until('document.querySelector(".simulation")?.textContent.includes("2 requests · 1 new courier record")')
+  console.log('Lost-response simulation showed one courier record after two requests')
+  await click('#new-case')
   await evaluate('document.querySelector("[name=lang]").value="ta"')
   await click('#sheet-body button')
   await until('document.querySelector("[data-action=takeover]")')
@@ -181,10 +191,13 @@ try {
 } finally {
   if (chrome.pid && chrome.exitCode===null && !chrome.signalCode) {
     const exited=once(chrome,'exit')
-    chrome.kill()
+    sessionId=undefined
+    await call('Browser.close').catch(()=>chrome.kill())
     await exited
   }
   server.closeAllConnections()
   server.close()
   store.close()
+  // Chrome helpers can finish writing after the main browser has exited.
+  await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100})
 }

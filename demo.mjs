@@ -1,12 +1,13 @@
 // Isolated, interactive training environment. The same Engine drives the sandbox.
 import {randomInt, randomUUID} from 'node:crypto'
 import {Engine, requireThat} from './engine.mjs'
+import {TMS} from './tms.mjs'
 
 const brands=['Wakefit','Plum','boAt','Bewakoof','Mamaearth','Snitch','Sugar Cosmetics','The Souled Store']
 const reasons=['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTOMER_REFUSED','FUTURE_DELIVERY_REQUESTED']
 const cities=['Bengaluru','Mumbai','Chennai','Pune','Delhi','Lucknow','Hyderabad','Patna']
 
-export function demoClient(store) {
+export function demoClient(store,{scope,onAttempt,simulateLoss,now=Date.now}={}) {
   store.db.exec('CREATE TABLE IF NOT EXISTS demo_writes(id TEXT PRIMARY KEY, action TEXT)')
   return {
     async checkPin(pin) {
@@ -14,20 +15,35 @@ export function demoClient(store) {
       return /^(?:11|22|40|41|50|56|60|64|80)\d{4}$/.test(pin)
     },
     async write(event,action,id) {
-      store.db.prepare('INSERT OR IGNORE INTO demo_writes VALUES (?,?)').run(id,action.type)
-      return {status:200}
+      const insert=store.db.prepare('INSERT OR IGNORE INTO demo_writes VALUES (?,?)')
+      if(!simulateLoss || action.type==='opt_out') {
+        insert.run(id,action.type)
+        return {status:200}
+      }
+      // Keep the actual transport and retry loop. Only the courier is local.
+      let effects=0
+      const transport=new TMS({key:scope,onAttempt,
+        clock:{now,sleep:ms=>new Promise(resolve=>setTimeout(resolve,ms))},
+        fetchImpl:async (_url,request)=>{
+          const result=insert.run(request.headers['Idempotency-Key'],action.type)
+          effects+=result.changes
+          if(result.changes) throw Error('Simulated loss after commit')
+          return Response.json({ok:true})
+        }})
+      const receipt=await transport.write(event,action,id)
+      return {...receipt,effects}
     }
   }
 }
 
-export async function newDemo(engine,scope,{reason,lang,brand},index=0) {
+export async function newDemo(engine,scope,{reason,lang,brand,simulateLoss},index=0) {
   requireThat(scope.startsWith('demo:') && brands.includes(brand) && reasons.includes(reason) &&
     ['hi','en','ta','hinglish'].includes(lang))
   const awb='DLY'+randomInt(100000000,999999999)
   const event={awb, ndr_id:randomUUID(),brand,reason_code:reason,attempt_no:index%2+1,
     attempted_at:new Date(engine.now()-240000).toISOString(),cod_amount:[849,1299,499,749,899,1549][index%6],
     payment_mode:'COD',address:{city:cities[index%cities.length]},customer:{preferred_language:lang}}
-  return engine.start(scope,event)
+  return engine.start(scope,event,'',simulateLoss==='on')
 }
 
 export async function seed(engine,scope) {

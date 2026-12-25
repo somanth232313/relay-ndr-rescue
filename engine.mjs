@@ -82,7 +82,7 @@ export class Engine {
       return {id,attempt,reason,status,updatedAt,action,timeline:other.timeline}
     })
     return {...summarize(c),messages:c.messages,timeline:c.timeline,pending:c.state.pending||null,
-      shipmentHistory,acceptedSlot:c.acceptedSlot??null,
+      shipmentHistory,acceptedSlot:c.acceptedSlot??null,simulation:c.simulation,
       policy:this.store.policy(c),chatToken:this.token(c)}
   }
   list(scope,params) {
@@ -92,7 +92,7 @@ export class Engine {
       sync:demo?{lastAt:null,error:null}:this.sync}
   }
   remote(c) {
-    return this.client({key:c.key,scope:c.scope,onAttempt:({operation,attempt,status})=>{
+    return this.client({key:c.key,scope:c.scope,simulateLoss:!!c.simulation,now:this.now,onAttempt:({operation,attempt,status})=>{
       c.updated=this.now()
       record(c,'transport',operation+' · try '+attempt+' · status '+status)
     }})
@@ -131,7 +131,7 @@ export class Engine {
     })
   }
 
-  async start(scope,event,key='') {
+  async start(scope,event,key='',simulateLoss=false) {
     const e=minimal(event)
     return this.serial(shipmentLock(scope,e.awb),async()=>{
       const existing=this.store.byEvent(scope,e.ndr_id)
@@ -150,6 +150,10 @@ export class Engine {
         due:now+this.reminder,status:'waiting'}
       if(this.store.delay(c)!=null) c.timeline.push({kind:'attempt',detail:'Failed delivery',at:iso(now-this.store.delay(c))})
       record(c,'ndr',e.reason_code.replaceAll('_',' ')+' · attempt '+(e.attempt_no??1))
+      if(scope.startsWith('demo:') && simulateLoss) {
+        c.simulation={attempts:0,effects:0}
+        record(c,'simulation','Local courier will drop the first response after recording a shipment change')
+      }
       if (this.store.blocked(c)) this.suppress(c)
       else {
         const result=await respond({event:e,text:null,now:new Date(now),policy:this.store.policy(c)})
@@ -263,6 +267,10 @@ export class Engine {
     try {
       const receipt=await this.remote(c).write(c.event,job.action,job.id)
       c.updated=this.now()
+      if(c.simulation && !stop) {
+        c.simulation={attempts:receipt.attempts,effects:receipt.effects}
+        record(c,'simulation',receipt.attempts+' requests · '+receipt.effects+' new courier records')
+      }
       if (type==='reattempt') c.acceptedSlot={date:job.action.date,slot:job.action.slot}
       const slot=type==='reattempt'?' · '+job.action.date+' '+job.action.slot:''
       record(c,'write',type+' accepted · '+receipt.status+slot+' · ref '+job.id.slice(0,10))

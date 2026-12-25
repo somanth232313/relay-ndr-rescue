@@ -33,9 +33,8 @@ function quota(max) {
 }
 
 export function createApp(store,env={},options={}) {
-  const demo=demoClient(store)
   const engine=new Engine(store,{
-    client:opts=>opts.scope.startsWith('demo:') ? demo : new TMS(opts),
+    client:opts=>opts.scope.startsWith('demo:') ? demoClient(store,opts) : new TMS(opts),
     ...options
   })
   const auth='Basic '+Buffer.from('ops:'+env.OPS_PASSWORD).toString('base64')
