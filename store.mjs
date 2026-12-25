@@ -4,6 +4,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:
 export class Store {
   constructor(file, key) {
     this.key = key
+    this.summaries = new Map()
     this.db = new DatabaseSync(file)
     this.db.exec(`
       PRAGMA journal_mode=WAL;
@@ -68,6 +69,7 @@ export class Store {
 
   save(c) {
     const e = c.event
+    this.summaries.delete(c.scope)
     this.saveCase.run(c.id,c.scope,e.ndr_id,e.awb,c.contact,c.status,e.brand,e.reason_code,
       e.address.city,c.created,c.updated,c.duration ?? null,c.due ?? null,c.outcome ?? null,this.seal(c),
       Number(c.opening.length>0),this.delay(c))
@@ -138,6 +140,12 @@ export class Store {
     const total = this.db.prepare('SELECT count(*) AS n'+where).get(...args).n
     const rows = this.db.prepare('SELECT id,payload'+where+' ORDER BY updated DESC,rowid DESC LIMIT ? OFFSET ?')
       .all(...args, Math.min(200,Math.max(1,parseInt(params.limit)||100)), Math.max(0,parseInt(params.offset)||0))
+    return {total, items:rows.map(row=>this.open(row)), ...this.summary(scope)}
+  }
+  // Filters only change the inbox page. Share the workspace totals across
+  // repeated browser refreshes until the single writer changes a case.
+  summary(scope) {
+    if (this.summaries.has(scope)) return this.summaries.get(scope)
     const all = this.db.prepare('SELECT reason,brand,status,duration,outcome,contacted,delay FROM cases WHERE scope=?').all(scope)
     const times = all.filter(c => c.duration!=null).map(c=>c.duration+(c.delay??0)).sort((a,b)=>a-b)
     const n = times.length
@@ -145,11 +153,14 @@ export class Store {
     const contacted = all.filter(c=>c.contacted).length
     const timed = all.filter(c=>c.contacted && c.delay!=null)
     const unique = k=>[...new Set(all.map(c=>c[k]))].sort()
-    return {total, items:rows.map(row=>this.open(row)), brands:unique('brand'), reasons:unique('reason'),
+    const result={brands:unique('brand'), reasons:unique('reason'),
       metrics:{contacted, resolved:n, rescued, rescuedPct: Math.round(1000*rescued/(contacted||1))/10,
         timed:timed.length,onTime:timed.filter(c=>c.delay<=1800000).length,
         medianMinutes:n ? Math.round((times[Math.floor((n-1)/2)]+times[Math.floor(n/2)])/120000) : 0,
         waiting:all.filter(c=>c.status==='waiting').length, human:all.filter(c=>c.status==='human').length}}
+    if (this.summaries.size>=32) this.summaries.delete(this.summaries.keys().next().value)
+    this.summaries.set(scope,result)
+    return result
   }
   close() { this.db.close() }
 }

@@ -182,3 +182,22 @@ test('labeled payment secrets never enter stored chat, previews or operator repl
   assert.doesNotMatch(JSON.stringify(store.get(id)),/123456/)
   assert.equal(store.get(id).status,'opted_out')
 })
+
+test('inbox totals follow commits and opt-outs across filters and isolated workspaces',async t=>{
+  const {engine}=fixture(t)
+  const metrics=(scope='a')=>engine.list(scope,{status:'failed'}).metrics
+  assert.equal(metrics().contacted,0)
+  const a=await engine.start('a',event('A'))
+  assert.equal(metrics().waiting,1)
+  await engine.start('a',event('B'))
+  assert.equal(metrics().waiting,2)
+  await engine.start('b',event('A'))
+  assert.equal(metrics('b').waiting,1)
+  await engine.operate(a.id,'takeover')
+  assert.equal(metrics().human,1)
+  await engine.message(a.id,'STOP')
+  assert.equal(metrics().contacted,2)
+  assert.equal(metrics().waiting,0)
+  assert.equal(metrics().human,0)
+  assert.equal(metrics('b').waiting,1)
+})
