@@ -11,14 +11,18 @@
    Name the environment. Public training cases use local simulated receipts.
    For real integration use an authorized sandbox tenant and its shipment
    timeline. Never paste keys into a screen share.
-4. **Desk control, 60 seconds.** Take over an active case. Send a customer
+4. **Desk control, 60 seconds.** Take over another waiting case. Send a customer
    message and demonstrate bot silence. Reply as ops. Send STOP from the
    customer window, show the blocked controls and explain suppression.
-5. **Proof, 60 seconds.** Show the lost-response transport test and the
+5. **Proof, 60 seconds.** Choose New case, check Simulate a lost
+   response, send the suggested slot and confirm. Point to the two transport
+   attempts and one new local courier record in shipment details. Show the
    replay report, including Sunday's conflicting labels. Explain why the
    UI counts rescue opportunities and how delivery scans will measure lift.
 
-If connectivity drops, run the local demo and offline tests. Explain which
+If connectivity drops, run the local demo and offline tests. The
+[desk](desk.png) and [Tamil customer chat](chat-ta.png) captures are from
+synthetic local sessions. Explain which
 requests are simulated. This backup does not replace the required live link.
 
 ## Walkthrough questions

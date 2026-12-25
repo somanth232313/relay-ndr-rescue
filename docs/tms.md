@@ -14,10 +14,11 @@ fixtures does not establish compatibility with the hosted sandbox.
 - `GET /v1/ndr?status=open&page=1&per_page=50` returns an event array or
   an envelope such as `{"events":[...],"next_page":2}`. The adapter also
   accepts `items`, `ndrs`, `results`, `records` and a `data` wrapper.
-  A null or missing next page ends iteration. Non-increasing and malformed
+  A null or missing next page ends iteration. Individual malformed records are counted and skipped during polling.
+  Non-increasing and malformed
   cursors fail the sync. Poll again to catch records missed when other
   clients close entries and shift page boundaries.
-- `find(awb)` adds the exact AWB query and checks the returned AWB. Single
+- `find(awb)` adds the exact AWB query and follows forward cursors to check the returned AWB. Single
   events with pilot fields may also be returned directly or under `ndr`.
   A mismatched or explicitly closed record never starts a conversation.
 - `GET /v1/pincodes/{pincode}` should return a boolean `serviceable`,
@@ -44,7 +45,7 @@ transport reuses the same key and serialized body on every attempt. After
 a restart the saved job supplies the same key. Do not generate a fresh key
 to resolve an ambiguous outcome. Reconcile against
 `GET /v1/shipments/{awb}` and its timeline before a manual correction. A
-new day can invalidate an old slot. The transport rejects out-of-window
+new day can invalidate an old slot. The transport checks the date again after quota waits and rejects out-of-window
 dates instead of silently moving them forward. Deduplication across process
 failures depends on the sandbox retaining its idempotency records.
 

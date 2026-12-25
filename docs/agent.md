@@ -26,7 +26,8 @@ this path from a resolved conversation.
 ## Why use a local model?
 
 `classifier.mjs` builds a nearest-neighbor index from short, hand-authored
-phrases at startup. It splits words into three-character sequences and weights
+phrases at startup. It skips common English function words, splits the remaining words into
+three-character sequences and weights
 each by rarity across the index. A proposed intent must have cosine similarity
 of at least 0.54 and exceed the runner-up by 0.14. These are heuristic
 thresholds, not calibrated probabilities. Try “my location has changed”. A

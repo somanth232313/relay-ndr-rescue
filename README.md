@@ -3,14 +3,24 @@
 A failed COD delivery becomes a short, multilingual conversation. Relay
 checks the requested slot or address, confirms the change, and records the
 courier instruction. An operator can see what happened and take over.
-An acknowledged change is **a rescue opportunity**, not proof of delivery.
+An accepted slot, address or payment update counts as **a rescue opportunity**.
+A delivery scan is needed to prove the parcel arrived.
+
+![Relay demo showing a proposed evening re-attempt, conversation and shipment timeline](docs/desk.png)
+
+**Try the lost-response demo.** Choose **New case**, enable **Simulate a lost
+response**, and start the conversation. Send a suggested delivery slot, then
+confirm. Open shipment details on a small screen. Two requests should create
+one local courier record. The first response is discarded **after** the
+database insert. The retry uses the same key. This exercises the same transport
+code as the grader hooks with a simulated courier.
 
 ## Run locally
 
-Use Node.js 24. No npm dependencies or registry access required.
+Use Node.js 24.22.1 or a compatible Node 24 release. No npm dependencies or registry access required.
 
 ```sh
-cp .env.example .env
+cp -n .env.example .env
 npm start
 ```
 
@@ -25,9 +35,10 @@ No demo action contacts a courier.
    and verify the correction. Type **Yes, correct**. Inspect the timeline.
 2. Create an address case. Try **Flat 7, Lake Road, near SBI ATM, PIN 56003**
    then **560038**. Check the address recap before accepting.
-3. Open the customer chat from the thread header. Take over from the desk.
+3. Select another **Waiting** case. Open the customer chat from the thread
+   header. Take over from the desk.
    Send a message in the customer tab, then answer from the desk. Send
-   **STOP** in the customer tab and verify operator and agent silence.
+   **STOP** in the customer tab and check for a single acknowledgement followed by silence.
 4. Try **कल सुबह** or **நாளை மாலை**. On Saturday choose the day after
    tomorrow to avoid Sunday. Brand rules apply to the selected brand.
 
@@ -72,12 +83,18 @@ testing. [Transport assumptions and opt-in smoke test](docs/tms.md).
 
 ```sh
 npm test
+node scripts/clarifications.mjs
+node scripts/browser.mjs
+node scripts/calendar.mjs /path/to/sample_conversations.jsonl
 npm run eval -- /path/to/sample_conversations.jsonl
 npm run pilot -- /path/to/ndr_events.jsonl
 ```
 
-Extract the organizer's pilot pack outside the repo. Without path arguments,
-the two scripts look in `../pilot/`. The supplied samples informed development.
+The optional browser check needs loopback access, a local Chrome installation
+(`google-chrome` on PATH or `CHROME=/path/to/chrome`) and fonts covering Tamil
+and Hindi. It uses a fresh temporary profile. [Mobile chat example](docs/chat-ta.png).
+The last three commands need the organizer's pack outside the repository.
+Omit the paths to use `../pilot/`. The supplied samples informed development.
 [Evaluation details](docs/evaluation.md) include conditions and limitations.
 
 ## Deployment
@@ -95,7 +112,7 @@ Node service set the same environment variables and run `node server.mjs`.
   `data/local.key` when unset. Never commit either file or change the key
   on a populated volume without migrating it.
 - Disable request-body and authorization logging at the proxy. Allow long
-  requests for quota waits. Check `GET /healthz`, public demo in an incognito
+  requests for quota waits. Redact URL paths containing conversation IDs. Check `GET /healthz`, public demo in an incognito
   window, customer link, authenticated desk if enabled and the real smoke
   test before submitting. Keep the service available through January 31.
 - Avoid multi-replica or ephemeral functions. Do not ship the pilot data,
@@ -116,7 +133,9 @@ Node service set the same environment variables and run `node server.mjs`.
 
 Codex assisted with requirements analysis, comparative research, architecture,
 implementation, translations, tests, fault injection and documentation. AI
-review passes examined the TMS, language engine and UI separately. The local
+review passes examined the TMS, language engine and UI separately. They found
+a replay hazard across NDR IDs and a case where an OTP looked like a postal
+PIN. Regression tests cover both. Chrome checks exercise the visible demo. The local
 model uses hand-authored training phrases. Its sole authority is to narrow a
 clarifying question. The developer must review the implementation and explain
 the decisions personally. Native-speaker review and a live sandbox run are

@@ -32,7 +32,7 @@ the evaluation hooks.
 
 | State | Purpose |
 | --- | --- |
-| cases | Unique tenant + NDR ID, opaque conversation ID, AWB, brand, reason, status, operational timestamps, next due time and outcome |
+| cases | Unique tenant + NDR ID, conversation ID, AWB, brand, reason, status, opening flag, ingest delay, timestamps, next due time and outcome |
 | encrypted case payload | Minimal event, credential, dialogue fields, customer and operator messages, audit timeline, immutable pending write and delivery receipt history |
 | blocked | Tenant + keyed contact fingerprint, checked on intake, messaging and reminders |
 | policies | Per-tenant brand tone, permitted languages and shipment actions |
@@ -54,7 +54,13 @@ AI prompts. No payment credentials are requested.
 2. Collect fields and validate the PIN or civil day. Recap the exact proposal.
    Changes replace the proposal. An explicit affirmation is required for a
    shipment write. STOP bypasses this gate and blocks the contact locally.
-3. Serialize actions per case. Save the confirmed payload, retry time and
+3. Serialize intake and actions by tenant and AWB. A replay carrying another
+   event ID reuses the latest case unless its attempt number is higher.
+   A newer attempt closes open earlier drafts in the same transaction.
+   Missing attempt numbers prevent automatic reopening. Inspect ambiguous
+   cases with dispatch. Each new job is scoped to the tenant, event, AWB and
+   action. Jobs persisted by older versions retain their original keys.
+   Save the confirmed payload, retry time and
    stable idempotency key in SQLite before calling the sandbox. A successful
    response records the outcome and final message together. A transport error
    records uncertainty. Never issue a second booking to repair a missing receipt.
@@ -63,16 +69,38 @@ AI prompts. No payment credentials are requested.
    assigns the case to the desk 60 minutes later, and never chases a reply
    after the first response. Takeover clears the draft. Release requires
    fresh input. The desk can reply while the bot is paused.
-5. Every timeline is local to the NDR. Transport summaries are sanitized.
+5. The authenticated detail view groups timelines for the same tenant and
+   AWB, with a link to each attempt. Transport summaries are sanitized.
    The TMS shipment read is available for independent reconciliation.
    The console infers no physical delivery from an accepted command.
+
+## What the desk measures
+
+- Contacted counts NDR cases with a posted opening. A later opt-out leaves
+  that count intact. The reach caption shows openings within 30 minutes among
+  those with a valid, nonfuture attempted_at. This measures posting in web chat.
+  Customer reads, channel reach and reply rates are separate questions.
+- Resolved includes acknowledged slot, address, prepaid and return commands.
+  Rescue rate excludes returns in the numerator and divides by contacted cases.
+  Repeated attempts count separately. Validate final business impact on unique
+  AWBs joined to physical delivery scans.
+- Resolution time runs from the reported failed attempt to acknowledgement,
+  falling back to intake time if the timestamp is missing, invalid or future.
+  The median excludes unresolved cases. Filters affect the inbox only.
+  The single writer invalidates a bounded in-memory summary on every case save.
+- In the optional demo fault, a local SQLite table records the transport key
+  then the mock drops the response. A unique constraint rejects the second
+  insert. The panel counts actual transport attempts and inserted rows.
 
 ## Failure model and limits
 
 - A transaction cannot span SQLite and the TMS. Exactly one courier effect
   depends on the provider honoring its idempotency contract. Recovery reuses
   the same payload and token. A previous uncertain action interrupted by
-  STOP requires dispatch review. No automatic refund or reversal.
+  STOP requires dispatch review. The encrypted case retains its exact command
+  and reference. One transaction blocks the contact, suppresses active sibling
+  cases and saves the opt-out command. Acknowledged effects cannot be undone.
+  A failed opt-out remains locally blocked and visible for retry.
 - Keep one process and one persistent volume. In-memory locks and quotas are
   not distributed. For more workers, partition by tenant, move job leases,
   per-contact suppression checks and quota reservations into shared transactions,
@@ -84,4 +112,10 @@ AI prompts. No payment credentials are requested.
 - The pilot uses one operator login and bearer links. Before using real customer
   data add SSO, per-brand roles, link rotation, retention/deletion controls,
   explicit consent and a production channel provider. Keep the evaluation
-  flag off outside supervised sandbox testing.
+  flag off outside supervised sandbox testing. The demo cookie lasts one day.
+  The database retains cases beyond that time. Limit access to synthetic data,
+  set retention with the host and retire the volume after the evaluation window.
+- The operator filter blocks common concessions, links and phone numbers in
+  free text. Novel wording may escape detection. Use approved templates and
+  human supervision before any real customer contact. Recognizable secret
+  labels cause inbound messages to be withheld from the stored transcript.

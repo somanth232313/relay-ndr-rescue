@@ -61,6 +61,57 @@ one opening per unique NDR, reports virtual quota time separately from real
 CPU and disk elapsed time, and samples 60 inbox reads. No external traffic.
 
 `node --test --test-isolation=none test/*.test.mjs` shows individual test
-results. The local listener test skips if loopback binding is denied. A mock
+results. Loopback tests skip if binding is denied. A mock
 response loss is distinct from proving that a real sandbox retains its
 idempotency key. Verify the latter with the organizer before rollout.
+
+## What the supplied examples miss
+
+`node scripts/calendar.mjs /path/to/sample_conversations.jsonl` runs all
+300 dialogues at each of seven IST anchors, December 21–27. It counts literal
+mismatches even when a requested Sunday is forbidden. It fails on any other
+discrepancy, or if a forbidden request gets a proposal, a write or no date
+warning. Monday through Thursday and Sunday yielded 300/300. Friday yielded
+250/300 and Saturday 253/300. All 97 Sunday conflicts were declined.
+
+The pack contains 130 distinct customer-turn sequences and 499 turns.
+**Zero** turns invoked the model hint in this replay. Most inputs follow
+repeated patterns that the deterministic policy recognizes directly.
+
+Run `node scripts/clarifications.mjs` for a separate diagnostic. It uses 30
+requests for which a focused follow-up is appropriate and ten controls.
+Each is followed by “yes” to test the boundary between clarification and consent.
+These are authored development cases. We used their failures to tune the
+model, so this is a comparison on known cases.
+
+| Revision | Correct focused question | Correct abstention | Wrong focus | Missed focus | Unsafe follow-up |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial diagnostic, 0d5cb1b | 14/30 | 9/10 | 3 | 14 | 0 |
+| Expanded phrases and English function word filtering, 03dc169 | 27/30 | 10/10 | 0 | 3 | 0 |
+
+The new model provided 26 hints. A direct rule handled one additional request.
+An indirect cash shortage, a location change and an indirect return still
+produced general replies. Confirm accuracy on independently labeled,
+native-speaker examples before expanding automation.
+
+## Local system checks
+
+- `node --test --test-isolation=none test/http.test.mjs` runs the hooks
+  against a separate loopback courier simulator. Six POST attempts yield
+  five recorded actions across five shipments, including one dropped
+  acknowledgement. It checks read-back and a correction after a rejected PIN.
+- `node scripts/browser.mjs` exercises desktop and mobile-sized views in
+  Chrome. It checks inbox filters, lost response, confirmation, earlier
+  attempts, focus, operator release, native glyphs, STOP and opt-out recovery.
+- `node scripts/pilot.mjs /path/to/ndr_events.jsonl` samples 60 inbox pages
+  of 40 after ingestion. Three runs per revision on Linux, Node 24.22.1,
+  produced the following medians of run measurements.
+
+| Revision | Ingest | Replay | Inbox p50 | Inbox p95 | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Recalculate totals on each read, b0f05fe | 1,553 ms | 111 ms | 6.41 ms | 7.80 ms | 123 MiB |
+| Reuse totals until the next case save, f2db2ea | 1,562 ms | 112 ms | 1.07 ms | 1.84 ms | 99 MiB |
+
+Each run had 2,000 openings, 80 page reads and 180 seconds of simulated
+quota time. The speedup applies to repeated reads in a quiet workspace.
+Network latency, concurrent writes and hosting capacity are unmeasured.
