@@ -13,6 +13,29 @@ const reasons = {
   FUTURE_DELIVERY_REQUESTED: 'Later delivery', CUSTOMER_REFUSED: 'Refused', COD_NOT_READY: 'Cash unavailable'
 };
 const languages = {en: 'English', hi: 'हिन्दी', hinglish: 'Hinglish', ta: 'தமிழ்'};
+const chatCopy = {
+  en: {
+    you: 'You', agent: 'Relay agent', human: 'Delivery team', today: 'Today', message: 'Type a message…', send: 'Send message',
+    stop: 'Send STOP to opt out', blocked: 'Messaging disabled', closed: 'Conversation closed', failed: 'Delivery update needs review',
+    statuses
+  },
+  hi: {
+    you: 'आप', agent: 'Relay सहायक', human: 'डिलीवरी टीम', today: 'आज', message: 'संदेश लिखें…', send: 'संदेश भेजें',
+    stop: 'संदेश बंद करने के लिए STOP भेजें', blocked: 'संदेश बंद हैं', closed: 'बातचीत समाप्त हुई', failed: 'डिलीवरी टीम जाँच करेगी',
+    statuses: {waiting:'जवाब का इंतज़ार', human:'डिलीवरी टीम', resolved:'समाधान हुआ', closed:'समाप्त', failed:'जाँच बाकी', opted_out:'संदेश बंद', suppressed:'संदेश बंद'}
+  },
+  ta: {
+    you: 'நீங்கள்', agent: 'Relay உதவியாளர்', human: 'விநியோகக் குழு', today: 'இன்று', message: 'செய்தியை எழுதவும்…', send: 'செய்தியை அனுப்பவும்',
+    stop: 'செய்திகளை நிறுத்த STOP அனுப்பவும்', blocked: 'செய்திகள் நிறுத்தப்பட்டன', closed: 'உரையாடல் முடிந்தது', failed: 'விநியோகக் குழு சரிபார்க்கும்',
+    statuses: {waiting:'பதிலுக்காகக் காத்திருக்கிறோம்', human:'விநியோகக் குழு', resolved:'தீர்க்கப்பட்டது', closed:'முடிந்தது', failed:'சரிபார்ப்பு', opted_out:'நிறுத்தப்பட்டது', suppressed:'நிறுத்தப்பட்டது'}
+  },
+  hinglish: {
+    you: 'Aap', agent: 'Relay agent', human: 'Delivery team', today: 'Aaj', message: 'Message likhein…', send: 'Message bhejein',
+    stop: 'Messages band karne ke liye STOP bhejein', blocked: 'Messages band hain', closed: 'Chat band hai', failed: 'Delivery team check karegi',
+    statuses: {waiting:'Jawab ka intezaar', human:'Delivery team', resolved:'Ho gaya', closed:'Band', failed:'Review baaki', opted_out:'Messages band', suppressed:'Messages band'}
+  }
+};
+const copyFor = d => standalone && Object.hasOwn(chatCopy, d.lang) ? chatCopy[d.lang] : chatCopy.en;
 const outcomes = {
   reattempt: 'Reschedule', address_update: 'Address update', prepaid: 'Switch to prepaid',
   rto: 'Return to origin', opt_out: 'Opt out', close_politely: 'Ended', handoff: 'Human review'
@@ -63,7 +86,7 @@ const number = n => (n ?? 0).toLocaleString('en-IN', {maximumFractionDigits: 1})
 const duration = n => n == null ? '—' : n < 1 ? '<1m' : n < 60 ? Math.round(n) + 'm' :
   Math.floor(n / 60) + 'h ' + Math.floor(n % 60) + 'm';
 const titleCase = s => s?.replaceAll('_', ' ').replace(/^./, x => x.toUpperCase()) || '';
-const chip = status => `<span class="status ${esc(status)}">${esc(statuses[status] || status)}</span>`;
+const chip = (status, labels = statuses) => `<span class="status ${esc(status)}">${esc(labels[status] || status)}</span>`;
 const options = (labels, selected) => Object.entries(labels).map(([k, v]) =>
   `<option value="${esc(k)}" ${k === selected ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const byName = names => Object.fromEntries(names.map(name => [name, name]));
@@ -111,13 +134,13 @@ function renderQueue() {
   live.textContent = trouble ? 'Sync error' : 'Live';
   $('count').textContent = number(total);
   const metrics = [
-    ['chat', 'blue', 'Contacted', number(m.contacted), 'Shipments contacted'],
-    ['check', 'violet', 'Resolved', number(m.resolved), 'Resolved cases'],
-    ['rescue', 'mint', 'Rescue rate', number(m.rescuedPct) + '%', number(m.rescued) + ' rescued'],
+    ['chat', 'blue', 'Contacted', number(m.contacted), m.timed ? number(m.onTime) + '/' + number(m.timed) + ' within 30 min' : 'No timed openings'],
+    ['check', 'violet', 'Resolved', number(m.resolved), 'Includes returns'],
+    ['rescue', 'mint', 'Rescue rate (proxy)', number(m.rescuedPct) + '%', number(m.rescued) + ' of ' + number(m.contacted) + ' contacted'],
     ['clock', 'amber', 'Median resolution', m.resolved ? duration(m.medianMinutes) : '—', 'Target under 2 hours']
   ];
   replace($('metrics'), metrics.map(([i, color, label, value, tip]) =>
-    `<div class="metric" title="${esc(tip)}"><div class="metric-mark ${color}">${icon(i, 22)}</div><div><span>${label}</span><strong>${value}</strong></div></div>`).join(''));
+    `<div class="metric" title="${esc(tip)}"><div class="metric-mark ${color}">${icon(i, 22)}</div><div><span>${label}</span><strong>${esc(value)}</strong><small>${esc(tip)}</small></div></div>`).join(''));
   const status = $('status').value;
   replace($('shortcuts'), [['', 'All'], ['waiting', 'Waiting'], ['human', 'Human'], ['resolved', 'Resolved']].map(([key, label]) =>
     `<button data-filter="${key}" aria-pressed="${status === key}">${label}${key === 'human' && m.human ? ' <b>' + number(m.human) + '</b>' : ''}</button>`).join(''));
@@ -128,10 +151,12 @@ function renderQueue() {
   $('filter').classList.toggle('selected', Boolean(brand.value || $('reason').value || status && !['human', 'waiting', 'resolved'].includes(status)));
   const rows = items.map(item => {
     const stamp = day(item.updatedAt) === day(Date.now()) ? time(item.updatedAt) : day(item.updatedAt);
+    const optOutPending = item.status === 'opted_out' && item.retryable;
     return `<button class="case-row" data-id="${esc(item.id)}" aria-current="${active === item.id}">
       <span class="row-top">${avatar(item.brand)}<strong class="truncate">${esc(item.brand)}</strong><time>${stamp}</time></span>
       <span class="row-mid"><span class="awbid truncate">${esc(item.awb)}</span>${chip(item.status)}</span>
-      <span class="row-preview truncate">${esc(item.lastMessage || reasons[item.reason] || item.reason)}</span>
+      ${optOutPending ? '<span class="row-preview sync-pending">Opt-out sync pending · review shipment</span>' :
+        `<span class="row-preview truncate">${esc(item.lastMessage || reasons[item.reason] || item.reason)}</span>`}
     </button>`;
   });
   const focus = $('rows').contains(document.activeElement) && document.activeElement.dataset.id;
@@ -151,18 +176,30 @@ function avatar(brand) {
   return `<span class="avatar ${colors[color]}">${esc((initials.length < 2 ? b.slice(0, 2) : initials).toUpperCase())}</span>`;
 }
 
+function timeline(events) {
+  const today = day(Date.now());
+  return '<ol>' + events.slice().reverse().map(event => `<li>
+    <div class="line"><b>${esc(titleCase(event.kind))}</b><time datetime="${esc(event.at)}">${day(event.at) === today ? '' : day(event.at) + ' · '}${time(event.at)}</time></div>
+    <span>${esc(event.detail)}</span>
+  </li>`).join('') + '</ol>';
+}
+
 function renderDetails(d) {
   const pending = d.pending;
   const outcome = pending ? pending.type : d.action;
-  const slot = pending?.date && pending?.slot ? day(pending.date) + ' · ' + pending.slot : '';
+  const booking = pending || d.acceptedSlot;
+  const slot = booking?.date && booking.slot ? day(booking.date) + ' · ' + booking.slot : '';
+  const caption = d.status === 'failed' ? 'Unconfirmed update' : pending ? 'Awaiting confirmation' : 'Outcome';
   const fields = [
     ['Brand', d.brand], ['City', d.city], ['Attempt', d.attempt ? '#' + d.attempt : '—'],
     ['Cash on delivery', d.amount != null ? '₹' + number(d.amount) : '—'], ['Language', languages[d.lang] || d.lang]
   ];
-  const entries = d.timeline.map(event => `<li>
-    <div class="line"><b>${esc(titleCase(event.kind))}</b><time title="${day(event.at)} IST">${time(event.at)}</time></div>
-    <span>${esc(event.detail)}</span>
-  </li>`);
+  const history = (d.shipmentHistory || []).slice().reverse().map(other => `
+    <details class="attempt">
+      <summary>Attempt #${esc(other.attempt ?? '—')} · ${day(other.updatedAt)} · ${esc(statuses[other.status] || other.status)}</summary>
+      <button class="plain" data-id="${esc(other.id)}">Open conversation ${icon('right', 15)}</button>
+      ${timeline(other.timeline)}
+    </details>`).join('');
   replace($('details'), `
     <div class="line details-title"><h2>Shipment</h2>
       <button class="square plain collapse" aria-label="Close shipment details" data-action="details">${icon('x')}</button></div>
@@ -170,20 +207,23 @@ function renderDetails(d) {
       <button class="plain" data-action="copy" title="Copy AWB" aria-label="Copy AWB">${icon('copy', 15)}</button></div>
     <div class="reason">${icon('box', 16)}${esc(reasons[d.reason] || d.reason)}</div>
     <dl>${fields.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
-    ${outcome ? `<div class="outcome"><small>${pending ? 'Awaiting confirmation' : 'Outcome'}</small><b>${esc(outcomes[outcome] || titleCase(outcome))}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}</div>` : ''}
+    ${outcome ? `<div class="outcome ${d.status === 'failed' ? 'unconfirmed' : ''}"><small>${caption}</small><b>${esc(outcomes[outcome] || titleCase(outcome))}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}</div>` : ''}
+    ${d.status === 'opted_out' && d.retryable ? '<div class="outcome unconfirmed"><b>Opt-out sync pending</b><span>Messages are blocked locally.</span><button data-action="retry">Retry opt-out sync</button></div>' : ''}
     <div class="line timeline-title">${icon('timeline')}<h2>Timeline</h2><small>IST</small></div>
-    <ol>${entries.reverse().join('')}</ol>`);
+    ${history ? '<h3>Other attempts on this shipment</h3>' + history + '<h3>Selected attempt</h3>' : ''}
+    ${timeline(d.timeline)}`);
 }
 
 function renderMessages(d, switched) {
+  const copy = copyFor(d);
   const log = $('messages');
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   let date;
   const bubbles = d.messages.map(message => {
     const outgoing = message.role === 'customer';
-    const label = outgoing ? standalone ? 'You' : 'Customer' : message.role === 'agent' ? 'Relay agent' : 'Ops desk';
+    const label = outgoing ? standalone ? copy.you : 'Customer' : message.role === 'agent' ? copy.agent : standalone ? copy.human : 'Ops desk';
     const stamp = day(message.at);
-    const divider = date === stamp ? '' : `<span class="day">${stamp === day(Date.now()) ? 'Today' : stamp}</span>`;
+    const divider = date === stamp ? '' : `<span class="day">${stamp === day(Date.now()) ? copy.today : stamp}</span>`;
     date = stamp;
     return `${divider}<article class="bubble ${outgoing ? 'sent' : 'received'}">
       <b>${label}</b><p dir="auto">${esc(message.text)}</p><time>${time(message.at)}</time>
@@ -199,8 +239,9 @@ function renderThread(d) {
   if (!standalone && list.mode === 'sandbox' && d.status === 'human') role = 'human';
   current = d;
   if (standalone) {
+    $('workspace').setAttribute('lang', d.lang === 'hinglish' ? 'hi-Latn' : d.lang || 'en');
     document.title = 'Relay · Delivery chat';
-    replace($('thread-head'), `${avatar(d.brand)}<div class="who"><h2>${esc(d.brand)}</h2><div class="awbid">${esc(d.awb)}</div></div>${chip(d.status)}`);
+    replace($('thread-head'), `${avatar(d.brand)}<div class="who"><h2>${esc(d.brand)}</h2><div class="awbid">${esc(d.awb)}</div></div>${chip(d.status, copyFor(d).statuses)}`);
   } else {
     const human = d.status === 'human';
     const op = human ? 'release' : d.status === 'failed' ? 'retry' : 'takeover';
@@ -209,7 +250,7 @@ function renderThread(d) {
       <button class="square plain back" data-action="back" aria-label="Inbox">${icon('left', 22)}</button>
       <div class="who"><h2>${esc(d.brand)}</h2><div class="language">${icon(human ? 'headset' : 'bot', 15)}${human ? 'Ops desk' : 'Relay agent'} · ${esc(languages[d.lang] || d.lang)}</div></div>
       <a class="square" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="Open customer chat in a new tab" aria-label="Open customer chat in a new tab">${icon('link')}</a>
-      ${['human', 'failed', 'waiting'].includes(d.status) ?
+      ${human || d.status === 'waiting' || (d.status === 'failed' && d.retryable) ?
         `<button class="primary" data-action="${op}">${icon(human ? 'bot' : op === 'retry' ? 'refresh' : 'headset')}${human ? 'Release' : op === 'retry' ? 'Retry' : 'Take over'}</button>` : chip(d.status)}
       <button class="square plain collapse" data-action="details" aria-label="Shipment details" aria-expanded="${document.body.classList.contains('inspect')}">${icon('info', 20)}</button>`);
     renderDetails(d);
@@ -239,6 +280,7 @@ function suggestions(d) {
 
 function renderComposer() {
   const d = current;
+  const copy = copyFor(d);
   const deskOnly = !standalone && list.mode === 'sandbox';
   const closed = !['waiting', 'human'].includes(d.status) || (deskOnly && d.status === 'waiting');
   const canOperate = !standalone && !deskOnly && d.status === 'human';
@@ -254,17 +296,18 @@ function renderComposer() {
     `<button type="button" data-suggestion="${esc(s)}" class="truncate">${esc(s)}</button>`).join(''));
   $('locked').hidden = !closed;
   const blocked = ['opted_out','suppressed'].includes(d.status);
-  const locked = blocked ? 'Opted out · Messaging disabled' :
-    d.status === 'failed' ? 'Delivery update needs review' :
-    d.status === 'waiting' ? 'The agent is active. Take over to reply.' : 'Conversation closed';
-  replace($('locked'), locked + (standalone && !blocked ? ' <button type="button" id="stop" class="plain">Send STOP to opt out</button>' : ''));
+  const locked = !standalone && d.status === 'opted_out' && d.retryable ? 'Messaging disabled · Retry opt-out sync in shipment details' :
+    blocked ? copy.blocked : d.status === 'failed' ? copy.failed :
+    d.status === 'waiting' ? 'The agent is active. Take over to reply.' : copy.closed;
+  replace($('locked'), locked + (standalone && !blocked ? ` <button type="button" id="stop" class="plain">${copy.stop}</button>` : ''));
   $('input-bar').hidden = closed;
   const draft = $('draft');
   const text = drafts.get(draftId()) || '';
   if (draft.value !== text) draft.value = text;
   draft.disabled = closed || busy;
-  draft.placeholder = role === 'human' ? 'Write an operator reply…' : 'Type a message…';
-  draft.setAttribute('aria-label', standalone ? 'Message' : label);
+  draft.placeholder = role === 'human' ? 'Write an operator reply…' : copy.message;
+  draft.setAttribute('aria-label', standalone ? copy.message : label);
+  $('send').setAttribute('aria-label', copy.send);
   $('send').disabled = closed || busy || !text.trim();
 }
 
@@ -283,6 +326,14 @@ function showEmpty() {
   replace($('messages'), '<div class="empty">Select a case from the inbox.</div>');
   replace($('details'), '');
   document.body.classList.remove('in-chat', 'inspect');
+}
+
+function toggleDetails(opened) {
+  document.body.classList.toggle('inspect', opened);
+  const toggle = document.querySelector('#thread-head .collapse');
+  toggle?.setAttribute('aria-expanded', String(opened));
+  const target = opened ? document.querySelector('#details .collapse') : toggle;
+  target?.focus({preventScroll:true});
 }
 
 // Ignore responses for a stale case, filter or mutation. Never retry a POST automatically.
@@ -310,7 +361,11 @@ async function refresh({selectFirst = false, id = null, quiet = false} = {}) {
       if (rev !== revision) return;
       renderThread(d);
       if (!standalone) renderQueue();
-      if (id) document.body.classList.add('in-chat');
+      if (id) {
+        document.body.classList.add('in-chat');
+        if (document.body.classList.contains('inspect')) toggleDetails(false);
+        document.querySelector('#thread-head .back')?.focus({preventScroll:true});
+      }
     } else showEmpty();
     $('loading').hidden = true;
     $('workspace').hidden = false;
@@ -383,6 +438,9 @@ function resetFilters() {
 
 function showModal(kind) {
   if (busy) return;
+  // Bind policy edits to the visible case, including during a slow inbox refresh.
+  ++revision;
+  clearTimeout(filterTimer);
   const create = kind === 'new';
   const body = $('sheet-body');
   const policy = current?.policy;
@@ -444,14 +502,16 @@ document.addEventListener('click', event => {
   if (!button || busy) return;
   const {action, suggestion, step, id, filter, role: actor} = button.dataset;
   if (id) return refresh({id});
-  if (action === 'back') return document.body.classList.remove('in-chat', 'inspect');
+  if (action === 'back') {
+    document.body.classList.remove('in-chat', 'inspect');
+    return (document.querySelector('.case-row[aria-current=true]') || $('query')).focus();
+  }
   if (action === 'details') {
-    const opened = document.body.classList.toggle('inspect');
-    document.querySelector('#thread-head .collapse').setAttribute('aria-expanded', String(opened));
-    return document.querySelector(opened ? '#details .collapse' : '#thread-head .collapse').focus();
+    return toggleDetails(!document.body.classList.contains('inspect'));
   }
   if (action === 'copy') {
-    navigator.clipboard?.writeText(current.awb).then(() => feedback('AWB copied')).catch(() => feedback('Clipboard unavailable', true));
+    if (!navigator.clipboard) return feedback('Clipboard unavailable', true);
+    navigator.clipboard.writeText(current.awb).then(() => feedback('AWB copied')).catch(() => feedback('Clipboard unavailable', true));
     return;
   }
   if (action) return mutate(action);
@@ -491,7 +551,7 @@ document.addEventListener('click', event => {
   }
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !$('sheet').open) document.body.classList.remove('inspect');
+  if (event.key === 'Escape' && !$('sheet').open && document.body.classList.contains('inspect')) toggleDetails(false);
 });
 if (standalone) document.body.classList.add('standalone');
 refresh();
