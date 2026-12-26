@@ -26,3 +26,4 @@ node_modules/
 # Generated Sites build and local project identity
 /dist/
 /.openai/
+/.wrangler/

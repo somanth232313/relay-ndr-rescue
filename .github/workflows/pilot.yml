@@ -1,0 +1,38 @@
+name: Relay pilot
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * 1,12 *'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name != 'schedule' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - run: node scripts/holdout.mjs
+      - run: node scripts/holdout.mjs test/fixtures/fresh.json
+      - run: node scripts/clarifications.mjs
+
+  readiness:
+    if: github.repository == 'somanth232313/relay-ndr-rescue' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the public database and wake due reminders through January 31
+        run: |
+          if [ "$(date -u +%Y%m%d)" -gt 20270131 ]; then exit 0; fi
+          curl --silent --show-error --fail --max-time 30 --retry 1 \
+            https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/healthz | grep -F '"ok":true'
