@@ -22,3 +22,7 @@ node_modules/
 *.db-*
 *.zip
 *.jsonl
+
+# Generated Sites build and local project identity
+/dist/
+/.openai/
