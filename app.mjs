@@ -105,7 +105,12 @@ export function createApp(store,env={},options={},runtime={}) {
           await seed(engine,scope)
         }
         const cookie='relay='+session+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400'+(env.NODE_ENV==='production'?'; Secure':'')
-        return json(engine.list(scope,Object.fromEntries(url.searchParams)),200,!desk&&!token?{'Set-Cookie':cookie}:{})
+        const list=engine.list(scope,Object.fromEntries(url.searchParams))
+        // Serve the selected conversation from the same authorized snapshot as the queue.
+        const select=h.get('X-Relay-Selection')
+        const id=select==='first'?list.items[0]?.id:select
+        if(id && list.items.some(item=>item.id===id)) list.selected=engine.detail(store.get(id))
+        return json(list,200,!desk&&!token?{'Set-Cookie':cookie}:{})
       }
       if(post && ['/api/ops/new','/api/ops/drill'].includes(path) && !desk && token) {
         requireThat(store.count(scope)<100,409,'Demo capacity reached')

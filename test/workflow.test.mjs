@@ -180,3 +180,22 @@ test('server adapter serves page assets, chat shell, health, and blocks private 
     assert.ok(body?.length>0)
   }
 })
+
+test('inbox and selected detail share one snapshot without leaking other workspaces or reordering on first refresh',async t=>{
+  const db=store(t)
+  const {handle,engine}=createApp(db)
+  const headers={'X-Relay-Selection':'first'}
+  const page=await handle(new Request('http://relay/api/ops',{headers}))
+  const {selected,items}=await page.json()
+  assert.equal(selected.id,items[0].id)
+  assert.equal(selected.pending.type,'reattempt')
+  assert.equal(db.due(Date.now()).length,0)
+  await engine.tick()
+  const auth={Cookie:page.headers.get('Set-Cookie').split(';')[0]}
+  const request=api(handle)
+  const again=await request('/api/ops',null,{...headers,...auth})
+  assert.equal(again.selected.id,selected.id)
+  const hidden={'X-Relay-Selection':selected.id}
+  assert.equal((await request('/api/ops',null,hidden)).selected,undefined)
+  assert.equal((await request('/api/ops?status=human',null,{...hidden,...auth})).selected,undefined)
+})

@@ -281,7 +281,8 @@ export class Engine {
       return []
     }
     // An asynchronous store must durably checkpoint before the courier call.
-    await this.store.checkpoint?.()
+    // Demo receipts live inside the same snapshot, so they commit atomically.
+    if (!c.scope.startsWith('demo:')) await this.store.checkpoint?.()
     job.tries++
     let replies=[]
     try {

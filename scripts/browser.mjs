@@ -1,4 +1,6 @@
-// Optional, local-only Chrome regression. Run with Node 24.4+ and Chrome on PATH.
+// Local by default. --live creates only synthetic cases on Relay's public training desk.
+const live=process.argv.includes('--live')
+const origin='https://relay-ndr-rescue.luxeoatcake16.chatgpt.site'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
@@ -20,16 +22,16 @@ const app = createApp(store, {}, {client:opts=>({
     return demoClient(store,opts).write(event,action,id)
   }
 })})
-const server = createServer(httpAdapter(app.handle)).listen(0,'127.0.0.1')
-await once(server,'listening')
-const base = 'http://127.0.0.1:' + server.address().port
+const server = createServer(httpAdapter(app.handle))
+if(!live){server.listen(0,'127.0.0.1');await once(server,'listening')}
+const base = live ? origin : 'http://127.0.0.1:' + server.address().port
 const profile = await mkdtemp(tmpdir()+'/relay-chrome-')
 const captures = process.argv.includes('--screenshots') && await mkdtemp(tmpdir()+'/relay-screens-')
 if (captures) console.log('Synthetic session screenshots in', captures)
 const chrome = spawn(process.env.CHROME || 'google-chrome', [
   '--headless','--disable-background-networking','--no-first-run','--disable-default-apps',
   '--disable-sync','--disable-component-update','--disable-extensions','--disable-dev-shm-usage',
-  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--no-proxy-server',
+  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'+(live?', EXCLUDE '+new URL(origin).hostname:''), '--no-proxy-server',
   '--remote-debugging-pipe','--user-data-dir='+profile
 ], {stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env,XDG_CONFIG_HOME:profile}})
 chrome.on('error',()=>console.error('Set CHROME to the Chrome executable path.'))
@@ -49,7 +51,7 @@ chrome.stdio[4].setEncoding('utf8').on('data', chunk=>{
 async function call(method, params={}) {
   const id = ++seq
   const {result,error}=await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(new Error('Timeout '+method)),5000)
+    const timer=setTimeout(()=>reject(new Error('Timeout '+method)),live?20000:5000)
     replies.set(id, r=>{clearTimeout(timer);resolve(r)})
     chrome.stdio[3].write(JSON.stringify({method,params,id,sessionId})+'\0')
   })
@@ -62,7 +64,7 @@ async function evaluate(expression) {
   return res.result.value
 }
 async function until(expression) {
-  for(let i=0;i<60;i++){
+  for(let i=0;i<(live?250:60);i++){
     if(await evaluate(expression)) return
     await delay(100)
   }
@@ -154,31 +156,33 @@ try {
   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'})
   await until('document.activeElement.matches("#thread-head .collapse[aria-expanded=false]")')
 
-  // A second NDR on the same shipment must retain the first attempt's timeline.
-  const id=await evaluate('document.querySelector(".case-row[aria-current=true]").dataset.id')
-  const {scope,event}=store.get(id)
-  const second=await app.engine.start(scope,{...event,ndr_id:'second',attempt_no:2})
-  await click('.back')
-  await click('#live')
-  await click('.case-row[data-id="'+second.id+'"]')
-  await click('#thread-head .collapse')
-  await click('.attempt summary')
-  await until('document.querySelector(".attempt[open]").innerText.includes("accepted")')
-  await click('.attempt button')
-  await until('document.querySelector("#thread-head .resolved") && !document.body.classList.contains("inspect")')
-  console.log('Inbox, filters, confirmation and shipment history passed')
+  if (!live) {
+    // A second NDR on the same shipment must retain the first attempt's timeline.
+    const id=await evaluate('document.querySelector(".case-row[aria-current=true]").dataset.id')
+    const {scope,event}=store.get(id)
+    const second=await app.engine.start(scope,{...event,ndr_id:'second',attempt_no:2})
+    await click('.back')
+    await click('#live')
+    await click('.case-row[data-id="'+second.id+'"]')
+    await click('#thread-head .collapse')
+    await click('.attempt summary')
+    await until('document.querySelector(".attempt[open]").innerText.includes("accepted")')
+    await click('.attempt button')
+    await until('document.querySelector("#thread-head .resolved") && !document.body.classList.contains("inspect")')
+    console.log('Inbox, filters, confirmation and shipment history passed')
 
+  }
   const effects=()=>store.db.prepare('SELECT COUNT(*) AS n FROM demo_writes').get().n
-  const before=effects()
+  const before=live?null:effects()
   await click('#drill')
   await until('document.querySelector("#case-note .simulation") && document.querySelector("#suggest button")?.textContent.includes("Yes")')
   await checkWidth()
   await capture('drill-mobile')
   await click('#suggest button')
-  assert.equal(effects(),before,'A suggested draft must not cause a courier action')
+  if(!live) assert.equal(effects(),before,'A suggested draft must not cause a courier action')
   await click('#send')
   await until('document.querySelector(".simulation")?.textContent.includes("2 requests · 1 new courier record")')
-  assert.equal(effects(),before+1)
+  if(!live) assert.equal(effects(),before+1)
   await capture('result-mobile')
   await size(1366,768)
   await until('document.querySelector(".bubble:last-child").getBoundingClientRect().bottom <= document.querySelector("#messages").getBoundingClientRect().bottom')
@@ -227,19 +231,25 @@ try {
   await until('document.querySelector("#thread-head .opted_out")')
   await until('document.querySelector("#draft").disabled')
   await checkWidth()
-  await size(1366,768)
-  await call('Page.navigate',{url:base})
-  await until('document.querySelector(".case-row .sync-pending")')
-  await click('#attention')
-  await until('document.querySelector("#attention[aria-pressed=true]") && document.querySelector(".case-row:first-child .sync-pending")')
-  assert.equal(await evaluate('document.querySelector("#attention-count").textContent'),'3')
-  await click('#details [data-action=retry]')
-  await until('!document.querySelector("#details [data-action=retry]")')
-  await until('!document.querySelector(".case-row .sync-pending")')
-  assert.equal(await evaluate('document.querySelector("#attention-count").textContent'),'2')
-  assert.equal(optOutTries,2)
+  if (live) {
+    await call('Page.reload')
+    await until('document.querySelector("#thread-head .opted_out")')
+    console.log('Live customer chat retained STOP across reload')
+  } else {
+    await size(1366,768)
+    await call('Page.navigate',{url:base})
+    await until('document.querySelector(".case-row .sync-pending")')
+    await click('#attention')
+    await until('document.querySelector("#attention[aria-pressed=true]") && document.querySelector(".case-row:first-child .sync-pending")')
+    assert.equal(await evaluate('document.querySelector("#attention-count").textContent'),'3')
+    await click('#details [data-action=retry]')
+    await until('!document.querySelector("#details [data-action=retry]")')
+    await until('!document.querySelector(".case-row .sync-pending")')
+    assert.equal(await evaluate('document.querySelector("#attention-count").textContent'),'2')
+    assert.equal(optOutTries,2)
+  }
   assert.deepEqual(errors,[])
-  console.log('Tamil customer chat, operator takeover, release, STOP and opt-out retry passed')
+  console.log('Tamil customer chat, operator takeover, release and STOP passed'+(live?' on live deployment':' with opt-out retry'))
 } finally {
   if (chrome.pid && chrome.exitCode===null && !chrome.signalCode) {
     const exited=once(chrome,'exit')

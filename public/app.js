@@ -106,9 +106,10 @@ const drafts = new Map();
 const draftId = () => active + '/' + role;
 const detailPath = id => (standalone ? '/api/chat/' : '/api/ops/') + encodeURIComponent(id);
 
-async function request(path, data) {
+async function request(path, data, selection) {
   const headers = {'Accept': 'application/json'};
   if (location.pathname === '/desk') headers['X-Relay-Desk'] = '1';
+  if (selection) headers['X-Relay-Selection'] = selection;
   if (token) headers.Authorization = 'Bearer ' + token;
   if (data) headers['Content-Type'] = 'application/json';
   const response = await fetch(path, {
@@ -389,13 +390,14 @@ async function refresh({selectFirst = false, id = null, quiet = false} = {}) {
   poll = rev;
   const initial = $('workspace').hidden;
   try {
-    let target = id || active;
+    let target = id || active, selected;
     if (!standalone && !id) {
       const query = new URLSearchParams({
         q: $('query').value.trim(), status: $('status').value, reason: $('reason').value,
         brand: $('brand').value, offset: page * pageSize, limit: pageSize
       });
-      const response = await request('/api/ops?' + query);
+      const response = await request('/api/ops?' + query, null, !active || selectFirst ? 'first' : active);
+      selected = response.selected;
       if (rev !== revision) return;
       list = response;
       if (!active || selectFirst) target = list.items[0]?.id;
@@ -403,7 +405,7 @@ async function refresh({selectFirst = false, id = null, quiet = false} = {}) {
       if (selectFirst) $('rows').scrollTop = 0;
     }
     if (target) {
-      const d = await request(detailPath(target));
+      const d = selected?.id === target ? selected : await request(detailPath(target));
       if (rev !== revision) return;
       renderThread(d);
       if (!standalone) renderQueue();

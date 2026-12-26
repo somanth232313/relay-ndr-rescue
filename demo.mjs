@@ -75,7 +75,8 @@ export async function seed(engine,scope) {
     ]
     for(let i=scenarios.length-1;i>=0;i--) {
       const [code,lang,...turns]=scenarios[i]
-      time=engine.now()-(i*4+1)*60000
+      // Leave every unanswered opening inside the reminder window at first paint.
+      time=engine.now()-(i*2+1)*60000
       const target=time
       if (turns.length>1) time-=(i+4)*60000
       const c=await newDemo(runner,scope,{reason:reasons[code],lang,brand:brands[i%brands.length]},i)
