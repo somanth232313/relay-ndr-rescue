@@ -154,3 +154,40 @@ test('cash refusal differs from rejecting a parcel, a refund or a request to tal
     assert.equal((await send(text)).state.pending?.type,'rto',text)
   }
 })
+
+test('agreement with an instruction only approves the matching proposal',async()=>{
+  const cases=[
+    ['tomorrow morning','Yes book that slot','reattempt'],
+    ['please return it','yes cancel the order','rto'],
+    ['send me a UPI link','yes send me a payment link','prepaid'],
+    ['Flat 3, Hill Road, near Park, PIN 560078','yes save this address','address_update']
+  ]
+  for(const [instruction,confirmation,type] of cases) {
+    const {state}=await send(instruction)
+    for(const [,other] of cases) {
+      const r=await send(other,state)
+      assert.equal(r.action?.type===type,confirmation===other,other+' after '+type)
+    }
+    for(const suffix of ['?', ' but wait',' if you can promise it',' unless I call',' 560017']) {
+      const r=await send(confirmation+suffix,state)
+      assert.notEqual(r.action?.type,type)
+    }
+  }
+})
+
+test('house, landmark and replacement PIN stay separate across languages',async()=>{
+  const extra={event:{...event,reason_code:'ADDRESS_ISSUE',address:{city:'Chennai'}}}
+  const first=await send('புதிய முகவரி 22 Rose Street, near the City Library, Chennai 600021',{},extra)
+  const fixed=await send('பின் கோடு 600008',first.state,extra)
+  assert.deepEqual(fixed.state.pending,{type:'address_update',line1:'22 Rose Street',landmark:'City Library',pincode:'600008'})
+  assert.deepEqual((await send('ஆம், முகவரி சரி',fixed.state,extra)).action,fixed.state.pending)
+})
+
+test('regional month names observe the same civil-day constraints as numeric dates',async()=>{
+  for (const date of ['२२ दिसंबर','டிசம்பர் 22','22 டிசம்பர் 2026']) {
+    const r=await send(date+' morning')
+    assert.equal(r.state.pending.date,'2026-12-22')
+  }
+  await rejectsDraft('२५ दिसंबर शाम')
+  await rejectsDraft('23 டிசம்பர் 2025 காலை')
+})
