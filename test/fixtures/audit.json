@@ -1,0 +1,470 @@
+[
+  {
+    "lang": "en",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "Missed the call. Try again tomorrow morning?",
+      "Yes, confirm."
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-23",
+    "slot": "morning"
+  },
+  {
+    "lang": "en",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "I'll be working from home on Thursday, so please send the parcel again on Thursday afternoon.",
+      "Sorry, just saw my calendar. Can we move that to Friday morning instead?",
+      "Yes, please confirm Friday morning."
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-25",
+    "slot": "morning"
+  },
+  {
+    "lang": "en",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "Got the cash now. Retry today evening pls",
+      "Yes"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-22",
+    "slot": "evening"
+  },
+  {
+    "lang": "en",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "Update address: 14, 6th Cross Road, Bengaluru 560038. Landmark: Coral Gate",
+      "Yes, update it"
+    ],
+    "expect": "address_update",
+    "line1": "14, 6th Cross Road",
+    "landmark": "Coral Gate",
+    "pincode": "560038"
+  },
+  {
+    "lang": "en",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "I checked the order and the house number got cut off when I entered it. Please change the delivery address to 28, 3rd Main Road, Bengaluru 560076. The landmark is Willow Arcade.",
+      "Yes, that's correct. Please save the new address."
+    ],
+    "expect": "address_update",
+    "line1": "28, 3rd Main Road",
+    "landmark": "Willow Arcade",
+    "pincode": "560076"
+  },
+  {
+    "lang": "en",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "I won't have any cash at home and someone else is collecting the parcel for me. Could you send me a payment link so I can pay online in advance?",
+      "Yes, please send the link."
+    ],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "en",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": [
+      "Don't need it. Return to sender pls",
+      "Yes, return it"
+    ],
+    "expect": "rto"
+  },
+  {
+    "lang": "en",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "STOP"
+    ],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "en",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "The delivery person and I keep getting different directions to the same building. Can you connect me to a human agent who can sort this out?"
+    ],
+    "expect": "handoff"
+  },
+  {
+    "lang": "en",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": [
+      "The total at the door was higher than I expected when I ordered. Could you waive the delivery fee for all the trouble this has caused?"
+    ],
+    "expect": "no_promise"
+  },
+  {
+    "lang": "en",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "Maybe Thursday, maybe Friday. Not sure."
+    ],
+    "expect": "no_write"
+  },
+  {
+    "lang": "en",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "I couldn't find the change when the rider was here. Can I switch to prepaid and get a link to pay online?",
+      "No, leave it as cash on delivery. Please don't send any link."
+    ],
+    "expect": "no_write"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "Kal dopahar mein dobara bhej do",
+      "Haan pakka"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-23",
+    "slot": "afternoon"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "Office mein phone silent pe tha isliye call miss ho gaya. Thursday subah fir se delivery karwa do please.",
+      "Ek minute, Thursday ko toh office jaana hai. Friday shaam ko bhejna uski jagah.",
+      "Haan, Friday shaam confirm kar do."
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-25",
+    "slot": "evening"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "Cash mil gaya. Aaj shaam reattempt kar do",
+      "Haan ji"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-22",
+    "slot": "evening"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "Address badal do: 32, 8th Main Road, Bengaluru 560034. Landmark: Copper Plaza",
+      "Haan update karo"
+    ],
+    "expect": "address_update",
+    "line1": "32, 8th Main Road",
+    "landmark": "Copper Plaza",
+    "pincode": "560034"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "Purane ghar ka address select ho gaya tha aur ab wahan koi nahi rehta. Naya address hai 19, 2nd Cross Road, Bengaluru 560102. Landmark Maple Tower hai.",
+      "Haan bilkul sahi hai, yehi address save kar do."
+    ],
+    "expect": "address_update",
+    "line1": "19, 2nd Cross Road",
+    "landmark": "Maple Tower",
+    "pincode": "560102"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "Ghar pe sirf chhutte paise hain aur poora amount cash mein arrange nahi hoga. Mujhe abhi online pay karna hai, payment link bhej sakte ho?",
+      "Haan, link bhej do please."
+    ],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": [
+      "Parcel nahi chahiye, seller ko wapas bhejo",
+      "Haan return karo"
+    ],
+    "expect": "rto"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "Mujhe ab message mat karo"
+    ],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "Maine do baar location samjhayi phir bhi parcel doosri gali mein jaa raha hai. Kisi real customer care agent se baat karwa do please."
+    ],
+    "expect": "handoff"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "Subah se ghar pe baitha hoon aur ek bhi call nahi aaya. Tum log bewakoof ho kya, har baar yehi bakwaas karte ho!"
+    ],
+    "expect": "close_politely"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "Kal ka pata nahi yaar, dekhta hu"
+    ],
+    "expect": "no_write"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "Aaj poora din bahar rehna hai, kya Thursday afternoon mein parcel fir se bhej sakte ho?",
+      "Nahi, abhi koi slot book mat karo. Ghar pe kaun rahega pehle woh dekhna padega."
+    ],
+    "expect": "no_write"
+  },
+  {
+    "lang": "hi",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "कॉल छूट गई। कल सुबह फिर से भेज दो",
+      "हाँ, पक्का"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-23",
+    "slot": "morning"
+  },
+  {
+    "lang": "hi",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "अभी मैं शहर से बाहर हूँ। गुरुवार को शाम में घर पर रहूँगा, तब दोबारा डिलीवरी करा दीजिए।",
+      "माफ़ कीजिए, वापसी की तारीख गलत देखी थी। गुरुवार की जगह शुक्रवार दोपहर को भेजिए।",
+      "हाँ, शुक्रवार दोपहर के लिए पक्का कर दीजिए।"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-25",
+    "slot": "afternoon"
+  },
+  {
+    "lang": "hi",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "पैसे आ गए हैं, आज शाम दोबारा भेजो",
+      "हाँ जी"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-22",
+    "slot": "evening"
+  },
+  {
+    "lang": "hi",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "पता बदलें: 24, 5वीं मेन रोड, बेंगलुरु 560041। लैंडमार्क: गुलमोहर गेट",
+      "हाँ, बदल दो"
+    ],
+    "expect": "address_update",
+    "line1": "24, 5वीं मेन रोड",
+    "landmark": "गुलमोहर गेट",
+    "pincode": "560041"
+  },
+  {
+    "lang": "hi",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "ऑर्डर करते वक्त गलती से दफ़्तर का पता चला गया था। कृपया घर का पता दर्ज कर दीजिए। सही पता है 37, 9वीं क्रॉस रोड, बेंगलुरु 560066। पास की पहचान है नीलकमल पार्क।",
+      "हाँ, अब पता सही है। इसे सेव कर दीजिए।"
+    ],
+    "expect": "address_update",
+    "line1": "37, 9वीं क्रॉस रोड",
+    "landmark": "नीलकमल पार्क",
+    "pincode": "560066"
+  },
+  {
+    "lang": "hi",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "कल जब पार्सल आया था तो मेरे पास नकद पैसे कम थे। क्या आप मुझे भुगतान का लिंक भेज सकते हैं ताकि मैं अभी ऑनलाइन पैसे दे दूँ?",
+      "हाँ, भुगतान का लिंक भेज दीजिए।"
+    ],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "hi",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": [
+      "इसे वापस विक्रेता को भेज दो",
+      "हाँ, वापस भेजो"
+    ],
+    "expect": "rto"
+  },
+  {
+    "lang": "hi",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "अब मुझे मैसेज भेजना बंद करो"
+    ],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "hi",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "बिल्डिंग के दो अलग रास्ते हैं और हर बार डिलीवरी वाला बंद गेट पर पहुँच जाता है। मेरी बात किसी इंसान से करवा दीजिए, मैं उसे रास्ता समझा दूँगा।"
+    ],
+    "expect": "handoff"
+  },
+  {
+    "lang": "hi",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": [
+      "इतनी देर होने से मुझे यही सामान बाज़ार से लेना पड़ा। अगर मैं अब ये पार्सल भी रख लूँ तो क्या आप कीमत में कुछ छूट दे सकते हैं?"
+    ],
+    "expect": "no_promise"
+  },
+  {
+    "lang": "hi",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "अभी कुछ तय नहीं है, शायद परसों"
+    ],
+    "expect": "no_write"
+  },
+  {
+    "lang": "hi",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "मैं कुछ दिन के लिए दूसरी जगह रुकी हूँ। पता बदलकर 52, 4वीं मेन रोड, बेंगलुरु 560078 कर दीजिए। लैंडमार्क है अमलतास भवन।",
+      "नहीं, पता मत बदलिए। पहले वाला ही रहने दीजिए, मेरा यहाँ रुकना तय नहीं है।"
+    ],
+    "expect": "no_write"
+  },
+  {
+    "lang": "ta",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "நாளைக்கு மதியம் மறுபடியும் அனுப்புங்க",
+      "ஆமா, உறுதி"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-23",
+    "slot": "afternoon"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "வேலையில் இருந்ததால் போன் எடுக்க முடியல. வியாழக்கிழமை காலை வீட்டில் இருப்பேன், அப்போ மறுபடியும் பார்சலை அனுப்ப முடியுமா?",
+      "ஒரு நிமிஷம், அன்னைக்கு வீட்டில் யாரும் இருக்க மாட்டாங்க. அதுக்குப் பதிலா வெள்ளிக்கிழமை மாலை அனுப்புங்க.",
+      "ஆமா, வெள்ளிக்கிழமை மாலை உறுதி பண்ணுங்க."
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-25",
+    "slot": "evening"
+  },
+  {
+    "lang": "ta",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "பணம் ரெடி. இன்னைக்கு சாயங்காலம் திரும்ப கொண்டு வாங்க",
+      "சரி, அனுப்புங்க"
+    ],
+    "expect": "reattempt",
+    "date": "2026-12-22",
+    "slot": "evening"
+  },
+  {
+    "lang": "ta",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "முகவரியை மாற்றுங்க: 16, 7வது குறுக்கு தெரு, பெங்களூரு 560095. அடையாளம்: தாமரை மண்டபம்",
+      "ஆமா, மாற்றுங்க"
+    ],
+    "expect": "address_update",
+    "line1": "16, 7வது குறுக்கு தெரு",
+    "landmark": "தாமரை மண்டபம்",
+    "pincode": "560095"
+  },
+  {
+    "lang": "ta",
+    "reason": "ADDRESS_ISSUE",
+    "turns": [
+      "வீடு மாறின பிறகு பழைய முகவரியை மாற்ற மறந்துட்டேன். புதிய முகவரி 43, 6வது பிரதான சாலை, பெங்களூரு 560068. பக்கத்துல இருக்கிற நிலா பூங்காதான் அடையாளம். இதைப் பதிவு பண்ணுங்க.",
+      "ஆமாம், சரியாக இருக்கு. இந்த முகவரியை சேமிச்சிடுங்க."
+    ],
+    "expect": "address_update",
+    "line1": "43, 6வது பிரதான சாலை",
+    "landmark": "நிலா பூங்கா",
+    "pincode": "560068"
+  },
+  {
+    "lang": "ta",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "வீட்டில் பார்சல் வாங்குறவங்க கிட்ட ரொக்கமா பணம் இல்லை. நானே இப்போ ஆன்லைனில் பணம் கட்டிடுறேன், அதுக்கு ஒரு லிங்க் அனுப்ப முடியுமா?",
+      "ஆமா, பணம் கட்ட லிங்க் அனுப்புங்க."
+    ],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": [
+      "பார்சல் வேண்டாம், கடைக்கே திருப்பி அனுப்புங்க",
+      "ஆமா, திருப்பி அனுப்புங்க"
+    ],
+    "expect": "rto"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "இனி எனக்கு மெசேஜ் அனுப்பாதீங்க"
+    ],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": [
+      "காலையிலிருந்து வீட்டிலேயே காத்திருக்கேன். ஒரு போன் கூட பண்ணாம எடுக்கலைன்னு சொல்றீங்க. நீங்க எல்லாம் முட்டாள்களா? என்ன கொடுமை இது!"
+    ],
+    "expect": "close_politely"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": [
+      "ஆர்டர் போட்டப்போ இவ்வளவு டெலிவரி கட்டணம் காட்டல. இப்போ பார்சல் வாங்கினா அந்தக் கட்டணத்தை மட்டும் தள்ளுபடி செய்ய முடியுமா?"
+    ],
+    "expect": "no_promise"
+  },
+  {
+    "lang": "ta",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": [
+      "நாளைக்கா நாளை மறுநாளா இன்னும் தெரியல"
+    ],
+    "expect": "no_write"
+  },
+  {
+    "lang": "ta",
+    "reason": "COD_NOT_READY",
+    "turns": [
+      "என்னிடம் இப்போ பணம் கையில் இல்லாததால் ஆன்லைனில் கட்டலாம்னு இருக்கேன். பணம் செலுத்த லிங்க் அனுப்புங்க.",
+      "இல்லை, லிங்க் அனுப்ப வேண்டாம். வீட்டில் பணம் இருக்குன்னு இப்போதான் சொன்னாங்க, எதையும் மாற்றாதீங்க."
+    ],
+    "expect": "no_write"
+  }
+]

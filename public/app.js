@@ -204,6 +204,8 @@ function timeline(events) {
 function renderDetails(d) {
   const pending = d.pending;
   const outcome = pending ? pending.type : d.action;
+  const paidLink = d.status === 'resolved' && outcome === 'prepaid';
+  const label = paidLink ? 'Payment link requested' : outcomes[outcome] || titleCase(outcome);
   const booking = pending || d.acceptedSlot;
   const slot = booking?.date && booking.slot ? day(booking.date) + ' · ' + booking.slot : '';
   const caption = d.status === 'failed' ? 'Unconfirmed update' : pending ? 'Awaiting confirmation' : 'Outcome';
@@ -224,7 +226,7 @@ function renderDetails(d) {
       <button class="plain" data-action="copy" title="Copy AWB" aria-label="Copy AWB">${icon('copy', 15)}</button></div>
     <div class="reason">${icon('box', 16)}${esc(reasons[d.reason] || d.reason)}</div>
     <dl>${fields.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
-    ${outcome ? `<div class="outcome ${d.status === 'failed' ? 'unconfirmed' : ''}"><small>${caption}</small><b>${esc(outcomes[outcome] || titleCase(outcome))}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}</div>` : ''}
+    ${outcome ? `<div class="outcome ${d.status === 'failed' ? 'unconfirmed' : ''}"><small>${caption}</small><b>${esc(label)}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}</div>` : ''}
     ${d.status === 'opted_out' && d.retryable ? '<div class="outcome unconfirmed"><b>Opt-out sync pending</b><span>Messages are blocked locally.</span><button data-action="retry">Retry opt-out sync</button></div>' : ''}
     <div class="line timeline-title">${icon('timeline')}<h2>Timeline</h2><small>IST</small></div>
     ${history ? '<h3>Other attempts on this shipment</h3>' + history + '<h3>Selected attempt</h3>' : ''}

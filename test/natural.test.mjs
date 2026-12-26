@@ -112,3 +112,25 @@ test('polite confirmations, corrections and conditions are distinct across langu
   }
   assert.equal((await send('என் பணத்தை இன்றே திருப்பி கொடுங்கள்')).action.type,'no_promise')
 })
+
+test('a labeled address never writes the command prefix into the numbered street',async()=>{
+  for(const prefix of ['Correct delivery address:', 'पता ठीक करें:', 'புதிய முகவரி:', 'Address change karo:']) {
+    const result=await send(prefix+' 9, Second Lane, next to City Farm, PIN 400002')
+    const expected={type:'address_update',line1:'9, Second Lane',landmark:'City Farm',pincode:'400002'}
+    assert.deepEqual(result.state.pending,expected)
+    assert.deepEqual((await send('yes',result.state)).action,expected)
+  }
+})
+
+test('declining a payment link never creates a return, and a missed call is distinct from a concession',async()=>{
+  const {state}=await send('Please send a UPI link')
+  assert.equal(state.pending.type,'prepaid')
+  for(const text of ['லிங்க் வேண்டாம்', 'லிங்க் அனுப்ப வேண்டாம்', 'लिंक मत भेजना', 'Please do not send the link']) {
+    const next=await send(text,state)
+    assert.equal(next.state.pending,undefined)
+    assert.equal((await send('yes',next.state)).action,undefined)
+  }
+  const missed='फोन छूट गया। कल शाम भेजना'
+  assert.equal((await send(missed)).state.pending?.slot,'evening')
+  assert.equal((await send(missed+' और कुछ छूट दो')).action.type,'no_promise')
+})
