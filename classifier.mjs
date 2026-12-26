@@ -10,7 +10,7 @@ const examples = {
   ],
   address_update: [
     'wrong building', 'moved to a new location', 'old location shown', 'another building now',
-    'change where to deliver', 'receiving location changed',
+    'change where to deliver', 'where i receive my order has changed', 'receiving location changed',
     'my location has changed', 'wrong apartment number', 'change my shipping address',
     'update the delivery location', 'different building', 'ghar ka pata badalna hai',
     'galat jagah', 'pata galat hai', 'पता बदलना है', 'घर का नंबर गलत है',
@@ -24,7 +24,7 @@ const examples = {
     'पैसे नहीं हैं', 'ஆன்லைனில் பணம் செலுத்த', 'கையில் பணம் இல்லை'
   ],
   rto: [
-    'box goes back to seller', 'please send parcel back', 'it should go back', 'back to the store',
+    'send goods back to your shop', 'box goes back to seller', 'please send parcel back', 'it should go back', 'back to the store',
     'send this back', 'take the parcel away', 'i do not want the package', 'return to seller',
     'i did not buy anything', 'cancel my order', 'wapas le jao', 'maine kuch nahi mangaya',
     'वापस ले जाओ', 'सामान नहीं चाहिए', 'திருப்பி அனுப்புங்கள்', 'எனக்கு வேண்டாம்'

@@ -87,3 +87,28 @@ test('distinguish not yet paid from a payment needing verification',async()=>{
     assert.equal((await send(report,result.state)).action.type,'handoff')
   }
 })
+
+test('a repeated city is separate from the street even when it precedes the landmark',async()=>{
+  for(const [city,line,alias] of [
+    ['Pune','17 Main Street','पुणे'],['Chennai','Flat 2, Delhi Road','சென்னை'],
+    ['Bengaluru','House No. 8, New Cross','Bangalore'],['Delhi','Flat 5, Pune Lane','Delhi']
+  ]) {
+    const extra={event:{...event,reason_code:'ADDRESS_ISSUE',address:{city}}}
+    const r=await send('My address was wrong. Change it to '+line+', '+alias+', PIN 560010. Near Hill School',{},extra)
+    assert.deepEqual(r.state.pending,{type:'address_update',line1:line,landmark:'Hill School',pincode:'560010'})
+    assert.equal((await send('yes, except the house number',r.state,extra)).action,undefined)
+  }
+})
+
+test('polite confirmations, corrections and conditions are distinct across language changes',async()=>{
+  const {state}=await send('this afternoon')
+  assert.equal(state.pending.date,'2027-01-04')
+  for(const text of ['ஆம், இன்று மதியம் உறுதி செய்யுங்க', 'हाँ जी आज दोपहर भेजिए', 'yes go ahead with today afternoon']) {
+    assert.deepEqual((await send(text,state)).action,state.pending,text)
+  }
+  for(const text of ['हाँ जी कल दोपहर भेजिए','yes go ahead with today evening',
+    'yes that works for me unless I call','ஆம் இன்று மதியம் வேண்டாம்','ஆம் இன்று மதியம் சரி?']) {
+    assert.equal((await send(text,state)).action,undefined,text)
+  }
+  assert.equal((await send('என் பணத்தை இன்றே திருப்பி கொடுங்கள்')).action.type,'no_promise')
+})
