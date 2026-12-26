@@ -121,3 +121,36 @@ test('a cash shortage can clarify payment but never asserts an unknown failure o
   assert.equal((await send('I have no money')).action.type,'redirect')
   assert.equal((await send('பணத்தை திருப்பித் தரவும்')).action.type,'no_promise')
 })
+
+test('a rejected option can be replaced explicitly, without retaining an ambiguous date or slot',async()=>{
+  const {state}=await send('tomorrow morning')
+  for(const change of ['not morning, evening please','evening, not morning','सुबह नहीं, शाम','காலை வேண்டாம், மாலை']) {
+    const next=await send(change,state)
+    assert.deepEqual(next.state.pending,{type:'reattempt',slot:'evening',date:'2026-12-22'},change)
+  }
+  for(const change of ['not tomorrow, evening','not tomorrow morning, evening','not tomorrow, Tuesday or Wednesday',
+    'tomorrow evening if I can','maybe today morning']) await rejectsDraft(change,state)
+})
+
+test('natural affirmative replies still require a pending proposal and a complete answer',async()=>{
+  const {state}=await send('naalaikku maalai')
+  assert.equal(state.lang,'ta')
+  assert.deepEqual(state.pending,{type:'reattempt',date:'2026-12-22',slot:'evening'})
+  for(const yes of ['हाँ कर दीजिए','haan ji','yes please proceed','जी बिल्कुल','ok kar do','ஆம் செய்யுங்கள்','சரிதான்']) {
+    assert.equal((await send(yes,state)).action.type,'reattempt',yes)
+    assert.equal((await send(yes)).action,undefined,yes)
+    assert.equal((await send(yes+'?',state)).action,undefined,yes)
+  }
+})
+
+test('cash refusal differs from rejecting a parcel, a refund or a request to talk to staff',async()=>{
+  for(const text of ['I do not want COD','COD nahi chahiye','payment nahi kiya']) await rejectsDraft(text)
+  assert.equal((await send('paise wapas karo')).action.type,'no_promise')
+  assert.equal((await send('agent se baat karni hai')).action.type,'handoff')
+  const cod={event:{...event,reason_code:'COD_NOT_READY'}}
+  assert.equal((await send('send me the link',{},cod)).state.pending.type,'prepaid')
+  assert.equal((await send('send me the link')).state.pending,undefined)
+  for(const text of ['maine kuch nahi mangaya','मैंने नहीं मंगाया','நான் ஆர்டர் பண்ணல']) {
+    assert.equal((await send(text)).state.pending?.type,'rto',text)
+  }
+})

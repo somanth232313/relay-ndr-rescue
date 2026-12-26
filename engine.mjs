@@ -222,15 +222,14 @@ export class Engine {
         return valid
       }
       let result
-      if (stop) {
-        result={state:{lang:c.state.lang},action:{type:'opt_out'},messages:[notice(c.state.lang,'opt_out')]}
-      } else {
-        try {
-          result=await respond({event:c.event,state:c.state,text:text.trim(),now:new Date(c.updated),policy,checkPin})
-        } catch {
+      try {
+        result=await respond({event:c.event,state:c.state,text:text.trim(),now:new Date(c.updated),policy,checkPin})
+      } catch {
+        if (stop) result={state:{lang:c.state.lang},action:{type:'opt_out'},messages:[notice(c.state.lang,'opt_out')]}
+        else {
           record(c,'error','Validation unavailable · no shipment change')
-          c.handoffReason='Validation unavailable'
-          result={state:{lang:c.state.lang},action:{type:'handoff'},messages:[notice(c.state.lang,'handoff')]}
+          result={state:{lang:c.state.lang},action:{type:'handoff'},reason:'Validation unavailable',
+            messages:[notice(c.state.lang,'handoff')]}
         }
       }
       if (this.store.blocked(c)) { this.suppress(c); this.store.save(c); return [] }

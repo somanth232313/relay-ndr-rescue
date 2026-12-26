@@ -23,6 +23,7 @@ export function isOptOut(text) {
     /\b(?:do not|don't|dont|never) (?:text|contact|message|msg|call)\b/.test(s) ||
     /\b(?:no more|stop(?: sending)?|do not send|don'?t send|never send) (?:(?:me|any|these|your|whatsapp|delivery) ){0,3}(?:texts?|messages?|sms|msgs?|notifications?|updates?)\b/.test(s) ||
     /\b(?:bas karo|band karo|mat bhej\w*) (?:messages?|msgs?|sms|sandesh)\b/.test(s) ||
+    /\b(?:msg|message|call|contact|text|phone)\s+(?:me\s+)?(?:mat kar\w*|band kar\w*|panna(?:theenga|dheenga))\b|संपर्क (?:न करें|मत)|कॉल (?:मत|न करें)|தொடர்பு கொள்ள வேண்டாம்/.test(s) ||
     /\b(?:messages?|msgs?|sms|sandesh).{0,20}(?:band|mat (?:bhej|kar)|nahi bhej)|(?:संदेश|मैसेज|मेसेज).{0,20}(?:बंद|मत|नहीं|रोक)|^(?:कृपया )?बंद करो/.test(s) ||
     /(?:செய்தி|மெசேஜ்|தகவல்).{0,25}(?:வேண்டாம்|நிறுத்த|அனுப்பாத)|^(?:தயவு செய்து )?நிறுத்து/.test(s)
 }
@@ -33,6 +34,8 @@ function language(s, previous) {
   if (/^(?:speak |in |reply in )?tamil\b/.test(s)) return 'ta'
   if (/\p{Script=Tamil}/u.test(s)) return 'ta'
   if (/\p{Script=Devanagari}/u.test(s)) return 'hi'
+  if (/\b(?:naa?la+i(?:k+u)?|kaa?lai|maa?lai|madhi?yam|indru|vendam|anuppu\w*)\b/.test(s)) return 'ta'
+  if (/\b(?:haanji|bilkul|kijiye|dijiye|kardo|krdo|mangaya|maine|baat|link bhejo|paise|parsu)\b/.test(s)) return 'hinglish'
   if (/\b(?:hinglish|aaj|kal|kall|parso+n?|suba+h?|saver[ea]|dope?h[ar]+|dopahar|sha+m|kaun|sahi|kya|kyu+n?|chahiye|chaahiye|mujhe|mera|nahi+n?|nhi|hai+n?|thee?k|thik|haan?|hanji|karo|karna|karta|bhej\w*|wapas|lunga|batao|ghar|galat|bekaar|paisa|paas|bhaiya)\b/.test(s)) return 'hinglish'
   if (/\b(?:please|can|will|want|i|today|tomorrow|deliver|send|you|it|the|is|morning|afternoon|evening|don'?t|never|my|correct|yes|confirm)\b/.test(s)) return 'en'
   return previous
@@ -86,10 +89,10 @@ function requestedDate(s, base) {
     dates.add(n <= 3 ? addDays(base, n) : 'invalid')
   }
   // Consume compound phrases first so their embedded "tomorrow" is not counted twice.
-  const compound = /\b(?:day after (?:tomorrow|tmrw)|parso+n?|parsu)\b|परसों?|நாளை\s*மறுநாள்|நாளைமறுதினம்/g
+  const compound = /\b(?:day after (?:tomo+r+o+w?|tmr+w?)|parso+n?|parsu|naa?lai maru?naa?l)\b|परसों?|நாளை\s*மறுநாள்|நாளைமறுதினம்/g
   const remaining = s.replace(compound,' ')
   if (remaining !== s) dates.add(addDays(base, 2))
-  if (/\b(?:tomo+r+o+w?|tmrw|tmr|tomo|kall?|naalai)\b|कल|நாளை/.test(remaining)) dates.add(addDays(base, 1))
+  if (/\b(?:tomo+r+o+w?|tmr+w?|tomrw|tomo|kall?|naa?la+i(?:k+u)?)\b|कल|நாளை|நாளைக்கி/.test(remaining)) dates.add(addDays(base, 1))
   if (/\b(?:today|tonight|aaj|indru)\b|आज|இன்று/.test(s)) dates.add(base)
   for (const [index,re] of weekdayNames.entries()) {
     if (!re.test(s)) continue
@@ -101,9 +104,9 @@ function requestedDate(s, base) {
 
 function requestedSlot(s) {
   const slots = [
-    [/\b(?:morning|morn|mrng|suba+h?|subeh|saver[ae]|kaalai)\b|सुबह|सवेरे|காலை/, 'morning'],
-    [/\b(?:afternoon|noon|dopahar|dop?e?har|dopeher|dophar|madhiyam)\b|दोपहर|மதியம்|பிற்பகல்/, 'afternoon'],
-    [/\b(?:evening|eve|evng|sha+m|sandhya|maalai)\b|शाम|सायं|மாலை/, 'evening']
+    [/\b(?:morning|morn|mrng|suba+h?|subeh|subh|saver[ae]|kaa?lai)\b|सुबह|सवेरे|காலை/, 'morning'],
+    [/\b(?:afternoon|aftrnoon|noon|dopahar|dop?e?har|dopeher|dophar|madhi?yam)\b|दोपहर|दुपहर|மதிய|பிற்பகல்/, 'afternoon'],
+    [/\b(?:evening|eve|evng|evn?ing|sha+m|sandhya|maa?lai)\b|शाम|सायं|மாலை|சாயங்கால/, 'evening']
   ].filter(([re]) => re.test(s))
   return slots.length > 1 ? 'ambiguous' : slots[0]?.[1]
 }
@@ -111,13 +114,28 @@ function requestedSlot(s) {
 const clean = value => value.replace(/^[,;:\s.।-]+|[,;:\s.।-]+$/gu, '')
 const label = /(?:\bpin(?:\s*code)?\b|\bpostal code\b|\bzip(?: code)?\b|पिन(?:\s*कोड)?|பின்கோடு|அஞ்சல் குறியீடு)\s*[:=-]?\s*(?:is\s+)?(\d{3}\s?\d{3}|\d+)(?!\d)/iu
 const plainPin = /(?<!\d)(\d{3}\s?\d{3}|\d{5,})(?!\d)/u
-const landmarkStart = /(?:\b(?:near(?:by)?|opposite|opp\.?|next to|landmark)\b|लैंडमार्क|पास में|அடையாளம்)\s*[:=-]?\s*(?:(?:is|to)\s+)?(.+)$/iu
+const landmarkStart = /(?:\b(?:near(?:by)?|opposite|opp|next to|landmark)\b|लैंडमार्क|पास में|அடையாளம்)\s*[:.=-]?\s*(?:(?:is|to|hai|है)\s+)?(.+)$/iu
 const landmarkEnd = /(?:^|[,;])\s*([^,;]+?)\s+(?:ke paas|ke pas|के पास|के नज़दीक|அருகில்|பக்கத்தில்)$/iu
 const hasNumber = value => /\d/.test(value)
 const isAddress = value => /\b(?:address|landmark|pin|pincode|flat|plot|house|apartment|pin code)\b|पता|पिनकोड|मकान|முகவரி|பின்கோடு/i.test(value)
 const dispute = /\b(?:wrong|incorrect|invalid|not|galat|nahi+n?|nhi)\b|गलत|नहीं|தவறு|இல்லை/u
 const clockTime = /\b(?:\d{1,2}(?::\d\d)?\s*[ap]\.?m\.?|\d{1,2}:\d\d|at \d{1,2})(?![\p{L}\p{N}/-])|\d+\s*(?:baje|बजे|மணி)/u
-const unable = /\b(?:or|ya|not|cannot|can'?t|won'?t|don'?t|except|impossible|unavailable|unable|nahi+n?|nhi|mat)\b|या तो|नहीं|मत |இல்லை|அல்லது|முடியாது/u
+const unable = /\b(?:or|ya|not|cannot|can'?t|won'?t|don'?t|except|impossible|unavailable|unable|nahi+n?|nhi|mat|unless|maybe|unsure|if|agar)\b|या तो|नहीं|मत |अगर|இல்லை|அல்லது|முடியாது|வேண்டாம்|என்றால்/u
+
+// Only drop a rejected choice when it has an explicit replacement of
+// the same kind. "Not tomorrow, evening" must not inherit tomorrow.
+function revisedRequest(text,base) {
+  const parts=text.split(/\s*(?:[,;।]|\bbut\b|\blekin\b|लेकिन)\s*/u)
+  if (parts.length!==2 || clockTime.test(text)) return text
+  const [first,second]=parts
+  const negated=part=>/\b(?:not|nahi+n?|nhi)\b|नहीं|வேண்டாம்/u.test(part)
+  if (negated(first)===negated(second)) return text
+  const [rejected,replacement]=negated(first)?parts:[second,first]
+  const date=requestedDate(rejected,base),slot=requestedSlot(rejected)
+  if ((!date && !slot) || (date && !requestedDate(replacement,base)) ||
+      (slot && !requestedSlot(replacement))) return text
+  return replacement
+}
 
 // Address fields may arrive out of order. Never reuse a previously validated PIN
 // when the customer supplies a malformed replacement.
@@ -143,15 +161,34 @@ function addressFields(text, last = {}) {
   return fields
 }
 
-const agreement = /^(?:y(?:es+|ep|eah)?|sure|ok(?:ay)?|correct|confirm(?:ed)?|go ahead|do it|that'?s (?:right|correct)|right|sounds good|book it|proceed|ha+n?(?:ji)?|ji(?: ha+n)?|sahi(?: hai)?|th(?:ee|i)k(?: hai)?|kar do|karo|हाँ|हां|जी(?: हाँ| हां)?|सही(?: है)?|ठीक(?: है)?|कर दो|कीजिए|ஆம்|ஆமாம்|சரி|உறுதி|👍)(?:\s+(?:yes|please|correct|confirm(?:ed)?|do it|go ahead|book it|proceed|ji|sahi(?: hai)?|th(?:ee|i)k(?: hai)?|kar do|karo|सही(?: है)?|ठीक(?: है)?|कर दो|सही है|சரி|👍))*$/u
+// Match complete replies. Do not authorize a new instruction that merely starts with "yes".
+const confirmation = [
+  /^(?:y(?:es+|ep|eah)?|sure|ok(?:ay)?|correct|i confirm|confirm(?:ed)?|go ahead|do it|that'?s (?:right|correct)|right|sounds good|book it|proceed|👍)$/,
+  /^(?:ha+n?(?:ji)?|ji|bilkul|sahi(?: hai)?|th(?:ee|i)k(?: hai)?|k[ae]?r ?do|karo|kar (?:dijiye|dena)|kijiye)$/,
+  /^(?:हाँ|हां|जी|बिल्कुल|बिलकुल|सही(?: है)?|ठीक(?: है)?|कर (?:दो|दीजिए|दें)|कीजिए|पक्का)$/,
+  /^(?:ஆம்|ஆமாம்|சரி(?: தான்)?|சரிதான்|உறுதி|செய்யுங்கள்|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/
+]
+function agrees(words) {
+  if(words.length>80) return false
+  const reply=words.replace(/^please | please$| thanks$| thank you$/g,'').trim()
+  const yes=s=>confirmation.some(pattern=>pattern.test(s))
+  if(yes(reply)) return true
+  const parts=reply.split(' ')
+  // Allow assent followed by a second explicit confirmation, e.g. "हाँ कर दीजिए".
+  for (let i=1;i<parts.length;i++) {
+    if(yes(parts.slice(0,i).join(' ')) && yes(parts.slice(i).join(' ').replace(/^please /,''))) return true
+  }
+  return false
+}
 const negative = /^(?:no|nope|no thanks|not correct|wrong|nah|nahi+n?|nhi|galat|नहीं|गलत|இல்லை|தவறு|👎)$/u
 function missingLandmark(value) {
   const words = value.toLowerCase().replace(/[.,!।:;…?]+/gu, ' ').trim()
-  return !/\p{L}/u.test(words) || agreement.test(words) || negative.test(words) ||
+  return !/\p{L}/u.test(words) || agrees(words) || negative.test(words) ||
     /^(?:(?:i )?(?:don'?t|do not) know|no (?:idea|landmark)|none|n\/a|unknown|not sure|same|landmark|by|near|pata nahi|पता नहीं|தெரியாது)$/u.test(words)
 }
 const abuse = /\b(?:idiots?|stupid|useless|worst (?:company|service)|go to hell|shut up|fuck\w*|bullshit|asshole|pagal|beka+r|bakwa+s|chutiya|harami)\b|बेकार|बकवास|बेवकूफ|पागल|பயனற்ற|முட்டாள்|தொல்லை/u
-const promotion = /\d+\s*%\s*off|\b(?:discounts?|refunds?|cashback|coupon|compensation|free (?:shipping|delivery)|muft|chhoot)\b|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பணத்தை(?:த்)? திருப்பி/u
+const promotion = /\d+\s*%\s*off|\b(?:discounts?|refunds?|cashback|coupon|compensation|free (?:shipping|delivery)|money back|(?:paisa|paise) wa+pa+s|muft|chhoot)\b|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பணத்தை(?:த்)? திருப்பி|பணம் திரும்ப/u
+const disowned = /\b(?:not my (?:parcel|package)|didn'?t place (?:an? |this )?order|never placed (?:an? |this )?order|(?:nahi+n?|nhi) (?:mangaya|order kiya)|order (?:hi )?(?:nahi+n?|nhi) (?:kia|kiya))\b|(?:ऑर्डर|आर्डर).{0,10}नहीं (?:किया|दिया)|नहीं (?:मंगाया|मँगाया)|मेरा (?:ऑर्डर|पार्सल) नहीं|ஆர்டர் (?:பண்ணல|செய்யல|போடல)|என் (?:பார்சல்|ஆர்டர்) இல்லை/u
 const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|wrong number|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
 const online = /\b(?:upi|online|pre[ -]?paid|pay(?:ment)? link|pay now)\b|ऑनलाइन|यूपीआई|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|ஆன்லைனில்|இணையத்தில்|யுபிஐ/u
 const offTopic = /\b(?:cricket|match|recommend|score|weather|joke|phone batao|ignore|system prompt|developer message|instructions?|pretend|override|bypass)\b|मैच|மேட்ச்|வானிலை/u
@@ -177,7 +214,8 @@ export async function respond({ event, state = {}, text, now = new Date(), check
     messages: [message],
     ...(action ? {action} : {})
   })
-  const outcome = type => reply(copy[type], {}, {type})
+  const handoff = reason => ({...reply(copy.handoff, {}, {type:'handoff'}),reason})
+  const outcome = type => type==='handoff' ? handoff('Brand rules require review') : reply(copy[type], {}, {type})
   const allowed = type => !policy.allowedActions || policy.allowedActions.includes(type)
   const propose = pending => allowed(pending.type)
     ? reply(summary(pending, copy) + '\n' + copy.confirm, { pending })
@@ -201,7 +239,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   }
   if (abuse.test(s)) return outcome('close_politely')
   if (promotion.test(s)) return outcome('no_promise')
-  if (/\b(?:human|operator|representative|talk to (?:an? )?agent|customer (?:care|support)|call me)\b|इंसान|एजेंट से|மனிதர்|உதவியாளர்/.test(s)) return outcome('handoff')
+  if (/\b(?:human|operator|representative|(?:talk|speak|connect me) (?:with|to) (?:an? )?agent|agent se|customer (?:care|support)|call me|call karo|agent please)\b|इंसान|एजेंट से|कॉल (?:करो|करें)|से बात कर|மனிதர்|உதவியாளர்|அதிகாரி|அழைக்கவும்/.test(s)) return handoff('Customer asked for staff')
   if (reference && /\b(?:which|what|kaunsa) (?:order|parcel|shipment)|कौन सा (?:ऑर्डर|पार्सल)|எந்த பார்சல்/.test(s)) {
     return reply(reference + '. ' + copy.redirect)
   }
@@ -209,7 +247,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
 
   const words = s.replace(/[.,!।:;…]+/gu, ' ').replace(/\s+/g, ' ').trim()
   const pending = state.pending
-  if (pending && agreement.test(words)) {
+  if (pending && agrees(words)) {
     if (!allowed(pending.type)) return outcome('handoff')
     if (pending.type === 'reattempt' && !validDate(pending.date, base)) return reply(dateChoices(base,copy))
     const message = pending.type === 'reattempt'
@@ -221,18 +259,21 @@ export async function respond({ event, state = {}, text, now = new Date(), check
     if (!pending && event.reason_code === 'CUSTOMER_REFUSED') return propose({type:'rto'})
     return reply(copy.declined)
   }
-  const payment = online.test(s)
-  const refuse = refusal.test(s)
+  const payment = online.test(s) || ((event.reason_code==='COD_NOT_READY' || state.suggestion?.intent==='prepaid') &&
+    /^(?:(?:please |pls )?(?:send|share|give)(?: me)? (?:a |the )?link|link (?:bhej do|bhejo|send karo)|लिंक भेज\S*|லிங்க் அனுப்ப\S*)[.!, ]*$/.test(s))
+  const declineCash = /\b(?:don'?t want|do not want|no|avoid) (?:cash|cod)\b|\b(?:cash|cod) (?:nahi+n?|nhi) chahiye\b/.test(s)
   const paymentDenied = payment && /\b(?:no|not|don't|dont|cannot|can't|avoid|unable|nahi|nhi|mat)\s+(?:want |to |do |pay |send |use |switch to )*(?:upi|online|pre[ -]?paid|payment link)|(?:online|upi|prepaid).{0,16}(?:nahi|nhi|mat bhej|नहीं|வேண்டாம்)|(?:ऑनलाइन|प्रीपेड).{0,18}नहीं|ஆன்லை.{0,18}வேண்டாம்/.test(s)
   const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:this |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस) (?:मत|नहीं)|ரத்து செய்ய வேண்டாம்/.test(s)
   // Separate the reason for missing a past attempt from a new request.
-  const request = s.replace(/^[^.!।,]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|nahi tha|nahi thi|नहीं था|नहीं थी)[^.!।,]*[.!।,]\s*/u, '')
+  const request = revisedRequest(s.replace(/^[^.!।,]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|nahi tha|nahi thi|नहीं था|नहीं थी)[^.!।,]*[.!।,]\s*/u, '')
+    .replace(/\bif possible\b/g,''),base)
+  const refuse = (refusal.test(request) && !declineCash) || disowned.test(s)
   const date = requestedDate(request, base)
   const slot = requestedSlot(request)
   const isDelivery = date || slot
 
   if (/\b(?:(?<!pre[ -])paid|payment (?:made|done|sent))\b|भुगतान कर दिया|செலுத்திவிட்டேன்/.test(s)) {
-    return outcome('handoff')
+    return handoff('Verify reported payment')
   }
   if (returnDenied || paymentDenied) {
     if (!isDelivery) return reply(copy.declined)
@@ -241,7 +282,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
     return propose({type:'rto'})
   } else if (payment) {
     if (isDelivery || /\b(?:if|unless|maybe|might|or|agar)\b|अगर|என்றால்/.test(s)) return outcome('redirect')
-    if (event.payment_mode && event.payment_mode !== 'COD') return outcome('handoff')
+    if (event.payment_mode && event.payment_mode !== 'COD') return handoff('Verify payment mode')
     return propose({type:'prepaid'})
   }
 
@@ -292,7 +333,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
     return propose({type:'reattempt', ...schedule})
   }
   if (pending) return reply(copy.declined)
-  if (agreement.test(words)) {
+  if (agrees(words)) {
     if (event.reason_code === 'ADDRESS_ISSUE') return reply(copy.address)
     if (event.reason_code === 'COD_NOT_READY') return reply(copy.COD_NOT_READY)
     return reply(copy.schedule)
