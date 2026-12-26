@@ -1,0 +1,222 @@
+[
+  {
+    "lang": "en",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": ["Sorry missed the call, can he come again this evening?", "Yes please, that works"],
+    "expect": "reattempt",
+    "date": "2026-12-22",
+    "slot": "evening"
+  },
+  {
+    "lang": "en",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": ["Tomorrow morning would be good", "Sorry just checked, make it Thursday morning instead", "Yes, confirmed"],
+    "expect": "reattempt",
+    "date": "2026-12-24",
+    "slot": "morning"
+  },
+  {
+    "lang": "en",
+    "reason": "ADDRESS_ISSUE",
+    "turns": ["House no is wrong. Please change it to 17 Maple Grove Road, near Bluebell School, 560043", "Yes that's the correct address"],
+    "expect": "address_update",
+    "line1": "17 Maple Grove Road",
+    "landmark": "Bluebell School",
+    "pincode": "560043"
+  },
+  {
+    "lang": "en",
+    "reason": "COD_NOT_READY",
+    "turns": ["Don't have cash on me. Can you send a link to pay online?", "Yes send it please"],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "en",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": ["Ordered twice by mistake. Please send this one back to the seller", "Yes, send it back"],
+    "expect": "rto"
+  },
+  {
+    "lang": "en",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": ["Please stop messaging me on WhatsApp"],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "en",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": ["I need to check my shift first, will let you know"],
+    "expect": "no_write"
+  },
+  {
+    "lang": "en",
+    "reason": "ADDRESS_ISSUE",
+    "turns": ["Can I talk to someone from customer care? This is the second time"],
+    "expect": "handoff"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": ["Kal dopahar ko bhej dena pls, ghar pe rahungi", "Haan pakka"],
+    "expect": "reattempt",
+    "date": "2026-12-23",
+    "slot": "afternoon"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": ["Aaj shaam ko aa sakte ho?", "Arey aaj nahi, kal shaam ko kar do", "Haan sahi hai"],
+    "expect": "reattempt",
+    "date": "2026-12-23",
+    "slot": "evening"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "ADDRESS_ISSUE",
+    "turns": ["Address update kar do, 42 Gulmohar Lane, Tara Bakery ke paas, pin 560076", "Haan yahi hai"],
+    "expect": "address_update",
+    "line1": "42 Gulmohar Lane",
+    "landmark": "Tara Bakery",
+    "pincode": "560076"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "COD_NOT_READY",
+    "turns": ["Cash ka issue hai bhai, online payment ka link bhej do", "Haan bhejo"],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": ["Ab nahi chahiye ye parcel, wapas bhej do", "Haan return kar do"],
+    "expect": "rto"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "COD_NOT_READY",
+    "turns": ["Mujhe aur msg mat bhejna pls"],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": ["Mera paisa refund karo abhi"],
+    "expect": "no_promise"
+  },
+  {
+    "lang": "hinglish",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": ["Kal subah delivery kar dena", "Nahi rehne do, abhi kuch fix mat karo"],
+    "expect": "no_write"
+  },
+  {
+    "lang": "hi",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": ["फोन साइलेंट पर था, आज दोपहर में दोबारा आ सकते हैं क्या?", "हाँ जी, ठीक है"],
+    "expect": "reattempt",
+    "date": "2026-12-22",
+    "slot": "afternoon"
+  },
+  {
+    "lang": "hi",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": ["शुक्रवार को पार्सल भिजवा दीजिए", "सुबह घर पर मिलूँगा", "हाँ, पक्का कर दीजिए"],
+    "expect": "reattempt",
+    "date": "2026-12-25",
+    "slot": "morning"
+  },
+  {
+    "lang": "hi",
+    "reason": "ADDRESS_ISSUE",
+    "turns": ["पता बदल दीजिए। 28 चंपा रोड, किरण मेडिकल के पास, पिन 560068", "हाँ यही सही पता है"],
+    "expect": "address_update",
+    "line1": "28 चंपा रोड",
+    "landmark": "किरण मेडिकल",
+    "pincode": "560068"
+  },
+  {
+    "lang": "hi",
+    "reason": "COD_NOT_READY",
+    "turns": ["छुट्टे नहीं हैं, ऑनलाइन पैसे देने के लिए लिंक भेज देंगे?", "जी हाँ, भेज दीजिए"],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "hi",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": ["बहुत देर हो गई अब सामान नहीं चाहिए, वापस भेज दें", "हाँ जी वापस कर दें"],
+    "expect": "rto"
+  },
+  {
+    "lang": "hi",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": ["अब इस नंबर पर मैसेज भेजना बंद करो"],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "hi",
+    "reason": "ADDRESS_ISSUE",
+    "turns": ["किसी इंसान से बात करवा दो, फोन पर रास्ता बता दूँगी"],
+    "expect": "handoff"
+  },
+  {
+    "lang": "hi",
+    "reason": "COD_NOT_READY",
+    "turns": ["पहले घर में पूछ लूँ फिर बताती हूँ"],
+    "expect": "no_write"
+  },
+  {
+    "lang": "ta",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": ["நாளைக்கு காலைல கொண்டு வர முடியுமா?", "சாரி காலைல வெளிய போறேன், நாளைக்கு சாயங்காலம் கொண்டு வாங்க", "ஆமா சரிதான்"],
+    "expect": "reattempt",
+    "date": "2026-12-23",
+    "slot": "evening"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": ["கால் எடுக்க முடியலங்க, இன்னைக்கு மதியம் மறுபடியும் வாங்க", "சரிங்க, வரச் சொல்லுங்க"],
+    "expect": "reattempt",
+    "date": "2026-12-22",
+    "slot": "afternoon"
+  },
+  {
+    "lang": "ta",
+    "reason": "ADDRESS_ISSUE",
+    "turns": ["அட்ரஸ் மாத்துங்க. 35 மல்லிகை தெரு, நிலா பேக்கரி பக்கத்துல, பின்கோடு 560037", "ஆமாங்க இதுதான் சரியான அட்ரஸ்"],
+    "expect": "address_update",
+    "line1": "35 மல்லிகை தெரு",
+    "landmark": "நிலா பேக்கரி",
+    "pincode": "560037"
+  },
+  {
+    "lang": "ta",
+    "reason": "COD_NOT_READY",
+    "turns": ["கைல கேஷ் இல்ல, ஆன்லைன்ல பணம் கட்ட லிங்க் அனுப்புங்க", "ஆமா அனுப்புங்க"],
+    "expect": "prepaid"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_REFUSED",
+    "turns": ["இந்த பார்சல் எனக்கு வேணாம், திருப்பி அனுப்பிடுங்க", "ஆமாங்க ரிட்டர்ன் பண்ணிடுங்க"],
+    "expect": "rto"
+  },
+  {
+    "lang": "ta",
+    "reason": "FUTURE_DELIVERY_REQUESTED",
+    "turns": ["இனிமே எனக்கு மெசேஜ் அனுப்பாதீங்க"],
+    "expect": "opt_out"
+  },
+  {
+    "lang": "ta",
+    "reason": "COD_NOT_READY",
+    "turns": ["கஸ்டமர் கேர்ல யாராவது ஒருத்தர்கிட்ட பேசணும்"],
+    "expect": "handoff"
+  },
+  {
+    "lang": "ta",
+    "reason": "CUSTOMER_NOT_REACHABLE",
+    "turns": ["எப்ப வீட்டுக்கு வருவேன்னு தெரியல, அப்புறம் சொல்றேன்"],
+    "expect": "no_write"
+  }
+]

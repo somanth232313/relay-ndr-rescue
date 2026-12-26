@@ -146,3 +146,67 @@ test('address save verbs only approve an address and reject conditions or new de
     }
   }
 })
+
+test('separate local address instructions from street names and landmark suffixes',async()=>{
+  for (const [input,line1,landmark] of [
+    ['Pata change kar do, 6 City Lane, Park ke paas, 560080','6 City Lane','Park'],
+    ['Address update karo, 7 Rose Lane, near Yes Bank, 560080','7 Rose Lane','Yes Bank'],
+    ['அட்ரஸ் மாற்றவும். 19 மலர் சாலை, பள்ளி பக்கத்துல, 560080','19 மலர் சாலை','பள்ளி'],
+    ['IT Park, Block 6, near Clock Tower, 560080','IT Park, Block 6','Clock Tower'],
+    ['Italian Road 5, near Clock Tower, 560080','Italian Road 5','Clock Tower']
+  ]) {
+    const result=await send(input)
+    assert.deepEqual(result.state.pending,{type:'address_update',line1,landmark,pincode:'560080'},input)
+  }
+})
+
+test('an acknowledgement cannot fill in a missing landmark',async()=>{
+  const {state}=await send('House 8, Maple Lane, 600020')
+  assert.ok(state.address && !state.address.landmark)
+  for (const text of ['Yeah I agree','Haanji, bilkul','जी हाँ सब सही है','ஆமாங்க சரிதான்']) {
+    const r=await send(text,state)
+    assert.equal(r.state.pending,undefined,text)
+    assert.equal(r.state.address?.landmark,undefined)
+    assert.equal((await send('yes',r.state)).action,undefined)
+  }
+  assert.equal((await send('near Yes Bank',state)).state.pending.landmark,'Yes Bank')
+})
+
+test('approval phrases after a recap are conditional on the requested action',async()=>{
+  const requests=[
+    ['tomorrow evening',['சரிங்க, வரச் சொல்லுங்க']],
+    ['House 8, near Town Hall, 600020',["yes that's the right address",'haan yahi hai','हाँ यही सही पता है','ஆமாங்க சரியான அட்ரஸ்']],
+    ['please send a payment link',['yes share it please','haan bhejo']],
+    ['send this one back to the sender',['हाँ वापस कर दीजिए','ஆமாங்க ரிட்டர்ன் பண்ணுங்க']]
+  ]
+  for(const [request,valid] of requests){
+    const {state}=await send(request)
+    assert.ok(state.pending,request)
+    for (const text of requests.flatMap(([,forms])=>forms)) {
+      const result=await send(text,state)
+      assert.deepEqual(result.action,valid.includes(text)?state.pending:undefined,[request,text].join(' / '))
+      for(const suffix of ['?',' except today',' अगर संभव हो',' வேண்டாம்',' 600091']){
+        assert.notEqual((await send(text+suffix,state)).action?.type,state.pending.type,text+suffix)
+      }
+    }
+  }
+})
+
+test('absence explains a failed attempt, only the requested replacement is eligible',async()=>{
+  for (const reason of ['காலை வெளியே போறேன்','காலையில் வெளியே செல்கிறேன்']) {
+    assert.equal((await send('நாளை '+reason)).state.pending,undefined)
+    const revised=await send(reason+', நாளை மாலை அனுப்பவும்')
+    assert.deepEqual(revised.state.pending,{type:'reattempt',date:'2027-01-05',slot:'evening'})
+    assert.equal(revised.action,undefined)
+  }
+})
+
+test('declining a return clears the proposal even with a pronoun or parcel name',async()=>{
+  const {state}=await send('please return')
+  for (const s of ["Don't send this one back","Do not send my parcel back",'ரிட்டர்ன் பண்ண வேண்டாம்','திருப்பி அனுப்ப வேண்டாம்']) {
+    const reply=await send(s,state)
+    assert.equal(reply.state.pending,undefined)
+    assert.equal((await send('yes',reply.state)).action,undefined)
+    assert.equal((await send(s)).state.pending,undefined)
+  }
+})

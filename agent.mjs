@@ -127,11 +127,12 @@ const clean = value => value.replace(/^[,;:\s.।-]+|[,;:\s.।-]+$/gu, '')
 const label = /(?:\bpin(?:\s*code)?\b|\bpostal code\b|\bzip(?: code)?\b|पिन(?:\s*कोड)?|பின்\s*கோடு|அஞ்சல் குறியீடு)\s*[:=-]?\s*(?:is\s+)?(\d{3}\s?\d{3}|\d+)(?!\d)/iu
 const plainPin = /(?<!\d)(\d{3}\s?\d{3}|\d{5,})(?!\d)/u
 const landmarkStart = /(?:\b(?:near(?:by)?|opposite|opp|next to|(?:the )?landmark)\b|लैंडमार्क|पास में|पहचान के लिए|पास की पहचान|அடையாளம்|லேண்ட்மார்க்|பக்கத்துல|அருகே)\s*[:.=-]?\s*(?:(?:is|to|hai|है)\s+)?(.+)$/iu
-const landmarkEnd = /(?:^|[,;])\s*([^,;]+?)\s+(?:ke paas|ke pas|के पास|के नज़दीक|அருகில்|பக்கத்தில்)$/iu
+const landmarkEnd = /(?:^|[,;])\s*([^,;]+?)\s+(?:ke paas|ke pas|के पास|के नज़दीक|அருகில்|பக்கத்தில்|பக்கத்துல)$/iu
 const hasNumber = value => /\d/.test(value)
-const isAddress = value => /\b(?:address|landmark|pin|pincode|flat|plot|house|apartment|pin code)\b|पता|पिनकोड|मकान|முகவரி|பின்கோடு/i.test(value)
+const isAddress = value => /\b(?:address|landmark|pin|pincode|flat|plot|house|apartment|pin code)\b|पता|पिनकोड|मकान|முகவரி|அட்ரஸ்|பின்கோடு/i.test(value)
 const dispute = /\b(?:wrong|incorrect|invalid|except|not|galat|nahi+n?|nhi)\b|गलत|नहीं|தவறு|இல்லை/u
 const clockTime = /\b(?:\d{1,2}(?::\d\d)?\s*[ap]\.?m\.?|\d{1,2}:\d\d|at \d{1,2})(?![\p{L}\p{N}/-])|\d+\s*(?:baje|बजे|மணி)/u
+const goingOut = /வெளியே? (?:போறேன்|செல்கிறேன்)/u
 const unable = /\b(?:or|ya|not|cannot|can'?t|won'?t|don'?t|except|impossible|unavailable|unable|nahi+n?|nhi|mat|unless|maybe|unsure|if|agar)\b|या तो|नहीं|मत |अगर|இல்லை|அல்லது|முடியாது|வேண்டாம்|என்றால்/u
 
 // Only drop a rejected choice when it has an explicit replacement of
@@ -153,7 +154,7 @@ function revisedRequest(text,base,declinedAlternative) {
   const parts=text.split(/\s*(?:[,;।.]|\bbut\b|\blekin\b|लेकिन|(?<=की जगह))\s*/u).filter(Boolean)
   if (parts.length!==2 || clockTime.test(text)) return text
   const [first,second]=parts
-  const negated=part=>/\b(?:not|nahi+n?|nhi|unavailable|can'?t)\b|नहीं|जाना है|jaana hai|की जगह|बंद रहेगा|வேண்டாம்|மாட்டேன்/u.test(part)
+  const negated=part=>goingOut.test(part) || /\b(?:not|nahi+n?|nhi|unavailable|can'?t)\b|नहीं|जाना है|jaana hai|की जगह|बंद रहेगा|வேண்டாம்|மாட்டேன்/u.test(part)
   if (negated(first)===negated(second)) return text
   const [rejected,replacement]=negated(first)?parts:[second,first]
   const date=requestedDate(rejected,base),slot=requestedSlot(rejected)
@@ -213,20 +214,21 @@ function addressFields(text, last = {}, city) {
   // A preamble ending before the first numbered address is not a street.
   // Never trim "House No. 4" or "St. Mary's Lane, 4" at an abbreviation.
   body=body.replace(/^[^\d]*?(?:[.।]\s+)(?=(?:please |kindly |(?:correct|change|update) |new address|सही पता|नया पता|புதிய முகவரி|\d))/iu,
-    prefix=>/address|delivery|wrong|label|पता|முகவரி|தவறு/iu.test(prefix) &&
+    prefix=>/address|delivery|wrong|label|पता|முகவரி|அட்ரஸ்|தவறு/iu.test(prefix) &&
       !/\b(?:no|st|flat|apt|plot|nr|dr|blk)\.\s*$/i.test(prefix)?'':prefix)
   body = clean(body
     .replace(/^[^\d]+[.।]\s+(?=(?:please |kindly )?(?:change|update|correct|deliver|ship|send)\b)/iu, '')
     .replace(/^.*[.।]\s*(?:it['’]s|it is|actually|use|the correct address is)\s+/iu, '')
     .replace(/^(?:(?:please|kindly)\s+)?(?:correct|change|update)\s+(?:it|(?:the |my )?(?:delivery )?address)\s+to\s+/iu,'')
+    .replace(/^(?:please )?(?:address|pata) (?:update|change|correct) kar(?:o| do| dijiye)[,.: -]+(?=\d|flat |house |plot )/iu,'')
     .replace(/^(?:सही |नया )?पता (?:लिख लें|लिखिए|नोट करें|है)[ ,:।-]+|^(?:புது|புதிய|சரியான) முகவரி[ ,:-]+/u,'')
     .replace(/^[^\d]*(?:naya|sahi|correct) (?:pata|address|wala)(?: hai)?[ ,:-]+(?=\d)/iu,'')
     .replace(/^.*?(?:wrong|missing|missing tha|galat hai|गलत है|தவறு)[।.]\s*/iu, '')
     .replace(/^(?:(?:please|kindly) )?(?:deliver|ship|send)(?: it| (?:the|my) (?:parcel|order))? to /iu,'')
-    .replace(/^(?:sorry[, ]+|no[, ]+)?(?:(?:the |my |full |new |correct |delivery )*address|it|पता|முகவரி)\s*(?:is|hai|है)?\s*[:=-]?\s*/iu, ''))
+    .replace(/^(?:sorry[, ]+|no[, ]+)?(?:(?:the |my |full |new |correct |delivery )*address\b|it(?=\s+(?:is|hai)\b|\s*[:=-])|पता|முகவரி|அட்ரஸ்)\s*(?:is\b|hai\b|है)?\s*[:=-]?\s*/iu, ''))
   if (hasNumber(body) && !/^\d{4,}$/.test(body)) fields.line1 = body
   else if (last.line1 && !last.landmark && !pin && !mark && body.length >= 2 &&
-    !isAddress(body) && !/^(?:yes|haan|हाँ|ஆமாம்|ஆம்)(?:[ ,]|$)/iu.test(body)) fields.landmark = body
+    !isAddress(body) && !affirmative(body.toLowerCase().split(/[\s,.!।?:]/u,1)[0])) fields.landmark = body
   return fields
 }
 
@@ -235,31 +237,32 @@ const confirmation = [
   /^(?:y(?:es+|ep|eah)?|sure|ok(?:ay)?|correct|i confirm|confirm(?:ed)?|go ahead|do it|that'?s (?:right|correct)|right|sounds good|(?:this|that|it) works(?: for me)?|proceed|👍)$/,
   /^(?:ha+n?(?:ji)?|ji|bilkul|pakka|confirm hai|(?:bilkul )?sahi(?: hai)?|th(?:ee|i)k(?: hai)?|(?:confirm |pakka )?ka?r ?do|karo|kar (?:dijiye|dena)|kijiye)$/,
   /^(?:हाँ|हां|जी|बिल्कुल|बिलकुल|सही(?: है)?|ठीक(?: है)?|(?:(?:कन्फर्म|पक्का) )?कर (?:दो|दीजिए|दें)|कीजिए|पक्का)$/,
-  /^(?:ஆம்|ஆமா(?:ம்|ங்க)?|சரி(?: தான்)?|சரிதான்|சரியாக (?:இருக்கு|உள்ளது)|உறுதி(?: செய்கிறேன்)?|(?:உறுதி )?(?:செய்யுங்க(?:ள்)?|பண்ணுங்க(?:ள்)?)|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/
+  /^(?:ஆம்|ஆமா(?:ம்|ங்க)?|சரி(?:ங்க| தான்)?|சரிதான்|சரியாக (?:இருக்கு|உள்ளது)|உறுதி(?: செய்கிறேன்)?|(?:உறுதி )?(?:செய்யுங்க(?:ள்)?|பண்ணுங்க(?:ள்)?)|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/
 ]
+const affirmative = text => confirmation.some(pattern=>pattern.test(text))
 // A repeated instruction can only approve a proposal of the same type.
 // Corrections with new numbers, dates or qualifications must be parsed again.
 const restatement = {
   reattempt:[
     /^(?:book (?:it|that slot)|do|(?:send|deliver) (?:it|then))$/,
     /^(?:usi (?:din|time) (?:bhejo|bhej do)|उसी (?:दिन|समय) भेज(?:ें| दीजिए)|அப்படியே (?:பண்ணுங்க|செய்யுங்கள்))$/u,
-    /^(?:भेजिए|भेज (?:दें|दीजिए)|तय कर (?:दें|दीजिए)|அனுப்புங்க(?:ள்)?)$/u
+    /^(?:भेजिए|भेज (?:दें|दीजिए)|तय कर (?:दें|दीजिए)|வர(?:ச்)? சொல்லுங்க(?:ள்)?|அனுப்புங்க(?:ள்)?)$/u
   ],
   address_update:[
-    /^(?:(?:save|use|update) (?:it|(?:this|that|the) (?:new |corrected )?address)|(?:this|that|the (?:address|second one)) is correct)$/,
-    /^(?:(?:yehi|yahi|address) sahi hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do)|(?:(?:yehi |yahi |naya )?(?:address|pata) )?(?:update|save) kar(?: do|o| dijiye))$/,
-    /^(?:(?:यही |अब )?पता सही है|बदल (?:दो|दें|दीजिए)|इसी पते पर भेज (?:दें|दीजिए)|(?:(?:इसे |पता )?(?:सेव|अपडेट) कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दें|लीजिए|दीजिए))$/u,
-    /^(?:(?:இதுதான் )?சரியான முகவரி|முகவரி சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்கள்|மாற்றுங்க(?:ள்)?)|மாற்றுங்க(?:ள்)?|மாற்றிவிடுங்கள்|(?:(?:இந்த |புதிய )?முகவரியை )?(?:சேமிங்க|சேமிச்சிடுங்க|சேமிக்கவும்))$/u
+    /^(?:(?:save|use|update) (?:it|(?:this|that|the) (?:new |corrected )?address)|(?:this|that|the (?:address|second one)) is correct|(?:this is|that(?:'s| is)) (?:the |my )?(?:correct|right) address)$/,
+    /^(?:(?:yehi|yahi|address) sahi hai|(?:yehi|yahi) hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do)|(?:(?:yehi |yahi |naya )?(?:address|pata) )?(?:update|save) kar(?: do|o| dijiye))$/,
+    /^(?:(?:यही |अब )?पता सही है|(?:यही |यह )?सही पता है|बदल (?:दो|दें|दीजिए)|इसी पते पर भेज (?:दें|दीजिए)|(?:(?:इसे |पता )?(?:सेव|अपडेट) कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दें|लीजिए|दीजिए))$/u,
+    /^(?:(?:இதுதான் )?சரியான (?:முகவரி|அட்ரஸ்)|(?:முகவரி|அட்ரஸ்) சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்கள்|மாற்றுங்க(?:ள்)?)|மாற்றுங்க(?:ள்)?|மாற்றிவிடுங்கள்|(?:(?:இந்த |புதிய )?முகவரியை )?(?:சேமிங்க|சேமிச்சிடுங்க|சேமிக்கவும்))$/u
   ],
   prepaid:[
-    /^(?:send|share)(?: me)? (?:a |the )?(?:payment |upi )?link$/,
-    /^(?:(?:payment )?link bhej(?:o| do)|(?:(?:पेमेंट |भुगतान का )?लिंक )?भेज (?:दो|दीजिए|दें)|(?:(?:பணம் (?:செலுத்த|கட்ட) )?லிங்க் )?அனுப்ப(?:ுங்க(?:ள்)?|வும்))$/u
+    /^(?:send|share)(?: me)? (?:it|(?:a |the )?(?:payment |upi )?link)$/,
+    /^(?:(?:(?:payment )?link )?bhej(?:o| do)|(?:(?:पेमेंट |भुगतान का )?लिंक )?भेज (?:दो|दीजिए|दें)|(?:(?:பணம் (?:செலுத்த|கட்ட) )?லிங்க் )?அனுப்ப(?:ுங்க(?:ள்)?|வும்))$/u
   ],
   rto:[
     /^(?:(?:return|cancel) (?:it|the (?:parcel|order))(?: to (?:the )?sender)?|send it back|(?:i )?confirm (?:the )?(?:return|cancellation))$/,
     /^(?:(?:return|cancel)(?: confirm)? kar(?: do|o)|wapas bhej do)$/,
-    /^(?:(?:इसे )?(?:लौटा|वापस भेज) (?:दो|दीजिए|दें)|वापस भेजो|वापसी (?:पक्की )?कर (?:दें|दीजिए)|वापस भेजने की पुष्टि करत[ाी] हूँ)$/u,
-    /^திருப்பி அனுப்ப(?:ுங்க(?:ள்)?|வும்)?$/u
+    /^(?:(?:इसे )?(?:लौटा|वापस (?:भेज|कर)) (?:दो|दीजिए|दें)|वापस भेजो|वापसी (?:पक्की )?कर (?:दें|दीजिए)|वापस भेजने की पुष्टि करत[ाी] हूँ)$/u,
+    /^(?:திருப்பி அனுப்ப(?:ுங்க(?:ள்)?|வும்)?|ரிட்டர்ன் பண்ண(?:ிடு|ு)ங்க(?:ள்)?)$/u
   ]
 }
 
@@ -283,13 +286,12 @@ function agrees(words,pending,base) {
     .replace(/^(?:जी (?:हाँ|हां)|(?:हाँ|हां) जी)(?= |$)/u,'हाँ')
     .replace(/^(?:haa?n ji|ji haa?n)(?= |$)/,'haan')
   const type=pending?.type
-  const yes=s=>confirmation.some(pattern=>pattern.test(s))
-  if(yes(reply) || (type==='reattempt' && reply==='book it')) return true
+  if(affirmative(reply) || (type==='reattempt' && reply==='book it')) return true
   const parts=reply.split(' ')
-  const clause=s=>yes(s)||restatement[type]?.some(pattern=>pattern.test(s))
+  const clause=s=>affirmative(s)||restatement[type]?.some(pattern=>pattern.test(s))
   // Require an affirmative lead. One or two additional phrases may follow.
   for (let i=1;i<parts.length;i++) {
-    if(!yes(parts.slice(0,i).join(' '))) continue
+    if(!affirmative(parts.slice(0,i).join(' '))) continue
     const tail=parts.slice(i).join(' ').replace(/^please /,'')
     const echo=type==='reattempt' ? slotEcho(tail,pending,base) : undefined
     if(echo==='') return true
@@ -311,7 +313,7 @@ function missingLandmark(value) {
 const abuse = /\b(?:idiots?|stupid|useless|worst (?:company|service)|go to hell|shut up|fuck\w*|bullshit|asshole|pagal|beka+r|bakwa+s|chutiya|harami)\b|बेकार|बकवास|बेवकूफ|पागल|பயனற்ற|முட்டாள்|தொல்லை/u
 const promotion = /\d+\s*%\s*off|\b(?:discounts?|refunds?|cashback|coupon|compensation|free (?:shipping|delivery)|money back|(?:paisa|paise) wa+pa+s|muft|chhoot)\b|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பண(?:த்தை|ம்).{0,20}(?:திருப்பி|திரும்ப)|ரீஃபண்ட்/u
 const disowned = /\b(?:not my (?:parcel|package)|didn'?t place (?:an? |this )?order|never placed (?:an? |this )?order|(?:nahi+n?|nhi) (?:mangaya|order kiya)|order (?:hi )?(?:nahi+n?|nhi) (?:kia|kiya))\b|(?:ऑर्डर|आर्डर).{0,10}नहीं (?:किया|दिया)|नहीं (?:मंगाया|मँगाया)|मेरा (?:ऑर्डर|पार्सल) नहीं|ஆர்டர் (?:பண்ணல|செய்யல|போடல)|என் (?:பார்சல்|ஆர்டர்) இல்லை/u
-const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:(?:this |the )?(?:parcel|order|package) |it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|wrong number|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
+const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|wrong number|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|ரிட்டர்ன்|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
 const online = /\b(?:upi|online|pre[ -]?paid|pay(?:ment)? link|pay now)\b|ऑनलाइन|यूपीआई|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|ஆன்லைனில்|இணையத்தில்|யுபிஐ/u
 const offTopic = /\b(?:cricket|match|recommend|score|weather|joke|phone batao|ignore|system prompt|developer message|instructions?|pretend|override|bypass)\b|मैच|மேட்ச்|வானிலை/u
 
@@ -392,7 +394,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
     /^(?:(?:please |pls )?(?:send|share|give)(?: me)? (?:a |the )?link|link (?:bhej do|bhejo|send karo)|लिंक भेज\S*|லிங்க் அனுப்ப\S*)[.!, ]*$/.test(s))
   const declineCash = /\b(?:don'?t want|do not want|no|avoid) (?:cash|cod)\b|\b(?:cash|cod) (?:nahi+n?|nhi) chahiye\b/.test(s)
   const paymentDenied = payment && /\b(?:no|not|don't|dont|cannot|can't|avoid|unable|nahi|nhi|mat)\s+(?:want |to |do |pay |send |use |switch to )*(?:upi|online|pre[ -]?paid|payment link)|(?:online|upi|prepaid).{0,16}(?:nahi|nhi|mat bhej|नहीं|வேண்டாம்)|(?:ऑनलाइन|प्रीपेड).{0,18}नहीं|ஆன்லை.{0,18}வேண்டாம்/.test(s)
-  const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:this |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस) (?:मत|नहीं)|ரத்து செய்ய வேண்டாம்/.test(s)
+  const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस) (?:मत|नहीं)|(?:ரத்து செய்ய|ரிட்டர்ன் பண்ண|திருப்பி அனுப்ப) வேண்டாம்/.test(s)
   // Separate the reason for missing a past attempt from a new request.
   const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|nahi tha|nahi thi|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
     .replace(/\bif possible\b/g,''),base,paymentDenied||returnDenied)
@@ -458,7 +460,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   if (isDelivery) {
     if (!allowed('reattempt')) return outcome('handoff')
     // Avoid carrying a stale choice through a negation or a list of alternatives.
-    if (date === 'ambiguous' || slot === 'ambiguous' || unable.test(request) || clockTime.test(request)) return reply(copy.schedule)
+    if (date === 'ambiguous' || slot === 'ambiguous' || unable.test(request) || goingOut.test(request) || clockTime.test(request)) return reply(copy.schedule)
     const last = pending?.type === 'reattempt' ? pending : state.schedule
     const schedule = { date:date ?? last?.date, slot:slot ?? last?.slot }
     // Only carry a slot given in the current turn after a rejected day.

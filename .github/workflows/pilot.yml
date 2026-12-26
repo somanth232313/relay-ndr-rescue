@@ -22,10 +22,13 @@ jobs:
         with:
           node-version: 24
       - run: npm test
-      - run: node scripts/holdout.mjs
-      - run: node scripts/holdout.mjs test/fixtures/fresh.json
-      - run: node scripts/holdout.mjs test/fixtures/extended.json
-      - run: node scripts/holdout.mjs test/fixtures/audit.json
+      - name: Replay each independent dialogue set
+        run: |
+          set -e
+          for file in test/fixtures/*.json; do
+            echo "$file"
+            node scripts/holdout.mjs "$file"
+          done
       - run: node scripts/clarifications.mjs
 
   readiness:
