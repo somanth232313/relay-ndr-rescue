@@ -56,9 +56,10 @@ Reconcile RTO denominators with the client and randomize within comparable
 cohorts before drawing causal conclusions.
 
 **How good is the agent on new conversations?** The pilot replay matched
-300/300 at the Monday anchor. The last unfamiliar set scored 31/48 before
-review. One address included extra words. All four reviewed sets now pass.
-I would sample new conversations with native speakers and check wrong
+300/300 at the Monday anchor. On the two most recent unfamiliar sets the
+first scores were 31/48 and 21/32. One address in the former contained
+extra words. All five reviewed sets now pass. I would sample new
+conversations with native speakers and check wrong
 writes separately from extra clarifications before expanding automation.
 
 **What did the sandbox prove?** We read the courier timeline independently

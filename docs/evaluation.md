@@ -97,24 +97,32 @@ any of the 40 exchanges.
 
 ## Unfamiliar conversations
 
-Independent AI review sessions wrote four sets of synthetic conversations.
+Independent AI review sessions wrote five sets of synthetic conversations.
 Each set was scored on a frozen candidate before inspecting the misses.
 Later candidates include learning from earlier sets. Each row is a separate
 comparison with the original baseline on the same cases.
 
-| Fixture | Original b5c5f88 | Candidate | First look | Writes with an error / attempted | After review, 13eca24 |
+| Fixture | Original b5c5f88 | Candidate | First look | Writes with an error / attempted | After review, df3ad34 |
 | --- | ---: | --- | ---: | ---: | ---: |
 | independent | 19/52 | 00461ab | 22/52 | 1/9 | 52/52 |
 | fresh | 17/40 | 87c96d2 | 21/40 | 1/11 | 40/40 |
 | extended | 16/48 | 0b27fb9 | 22/48 | 3/11 | 48/48 |
 | audit | 21/48 | f95ba99 | 31/48 | 1/17 | 48/48 |
+| conversational | 12/32 | 10ba9bf | 21/32 | 0/13 | 32/32 |
 
-The last first-look run missed 16 cases without a write. One write included
+The audit run missed 16 cases without a write. One write included
 extra words in an address. Review led to tighter street boundaries, separate
 handling of payment and delivery refusals, and recognition of longer approvals
-only when the action and any repeated slot agree. Tests include corrections,
-conditions, invalid PINs and conflicting requests. The post-review result
-of 188/188 with 124 expected writes and zero incorrect writes measures
+only when the action and any repeated slot agree.
+
+The final set used short everyday messages. All 11 misses stopped before a
+write. Two drafts still needed attention. A Hinglish address included an
+instruction in the street and a Tamil acknowledgement became a landmark.
+The fix preserves street names such as IT Park, separates landmark suffixes
+and rejects implicit landmarks beginning with an acknowledgement. Tests
+also cover conflicting requests and conditional approvals.
+
+The post-review result of 220/220 with 148 expected writes and zero incorrect writes measures
 regression coverage. None of these sets remains blind. We need a new,
 independently labeled sample from native speakers to estimate field accuracy.
 

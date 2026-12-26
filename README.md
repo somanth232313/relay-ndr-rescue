@@ -90,10 +90,7 @@ testing. [Transport assumptions and opt-in smoke test](docs/tms.md).
 ```sh
 npm test
 node scripts/clarifications.mjs
-node scripts/holdout.mjs
-node scripts/holdout.mjs test/fixtures/fresh.json
-node scripts/holdout.mjs test/fixtures/extended.json
-node scripts/holdout.mjs test/fixtures/audit.json
+for file in test/fixtures/*.json; do node scripts/holdout.mjs "$file" || break; done
 node scripts/browser.mjs
 node scripts/calendar.mjs /path/to/sample_conversations.jsonl
 npm run eval -- /path/to/sample_conversations.jsonl
@@ -106,10 +103,10 @@ and Hindi. It uses a fresh temporary profile. [Mobile chat example](docs/chat-ta
 The last three commands need the organizer's pack outside the repository.
 Omit the paths to use `../pilot/`. The supplied samples informed development.
 [Evaluation details](docs/evaluation.md) include conditions and limitations.
-The pilot replay matched 300/300 at the Monday anchor. Before reviewing the
-last set of unfamiliar conversations, the agent matched 31/48. After fixes,
-all 188 additional cases pass as regressions. New phrasing remains the main
-source of uncertainty.
+The pilot replay matched 300/300 at the Monday anchor. On two later sets of
+unfamiliar conversations, the agent matched 31/48 and 21/32 before review.
+All 220 additional cases now pass as regressions. New phrasing remains the
+main source of uncertainty.
 
 ## Deployment
 
