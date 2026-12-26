@@ -5,7 +5,7 @@ import {resolve} from 'node:path'
 import {Store} from './store.mjs'
 import {Engine,requireThat} from './engine.mjs'
 import {TMS,TMSError} from './tms.mjs'
-import {demoClient,newDemo,seed} from './demo.mjs'
+import {demoClient,newDemo,seed,drill} from './demo.mjs'
 
 const headers={
   'Content-Security-Policy':"default-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -101,9 +101,10 @@ export function createApp(store,env={},options={}) {
         const cookie='relay='+session+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400'+(env.NODE_ENV==='production'?'; Secure':'')
         return json(engine.list(scope,Object.fromEntries(url.searchParams)),200,!desk&&!token?{'Set-Cookie':cookie}:{})
       }
-      if(post && path==='/api/ops/new' && !desk && token) {
+      if(post && ['/api/ops/new','/api/ops/drill'].includes(path) && !desk && token) {
         requireThat(store.db.prepare('SELECT count(*) n FROM cases WHERE scope=?').get(scope).n<100,409,'Demo capacity reached')
-        return json(engine.detail(await newDemo(engine,scope,body)))
+        const c=path==='/api/ops/drill'?await drill(engine,scope):await newDemo(engine,scope,body)
+        return json(engine.detail(c))
       }
       if(post && desk && path==='/api/ops/sync') {
         void engine.poll(deskKey)

@@ -115,7 +115,7 @@ test('metrics count actual openings and include pre-ingestion time, independentl
   await engine.message(id,'yes')
   const {metrics,total}=engine.list('one',{status:'human'})
   assert.equal(total,0)
-  assert.deepEqual(metrics,{contacted:3,timed:2,onTime:1,resolved:1,rescued:1,rescuedPct:33.3,
+  assert.deepEqual(metrics,{contacted:3,timed:2,onTime:1,resolved:1,rescued:1,rescuedPct:33.3,attention:0,
     medianMinutes:95,waiting:2,human:0})
 })
 
@@ -220,4 +220,76 @@ test('interactive lost-response demo uses the real retry loop and a single durab
   assert.match(requests[1].detail,/200/)
   const live=await engine.start('tms:fixture',event('outside'),'',true)
   assert.equal(live.simulation,undefined)
+})
+
+test('attention queue prioritizes opt-outs and uncertain writes, scoped to one workspace',async t=>{
+  let available=false
+  const {engine,advance}=fixture(t,{write:async()=>{
+    if(!available) throw Error('unconfirmed')
+    return {status:200}
+  }})
+  const start=async awb=>(await engine.start('desk',{...event(awb), customer:{}})).id
+  const assigned=await start('A')
+  await engine.operate(assigned,'takeover',{})
+  advance(60000)
+  const pending=await start('B')
+  await engine.message(pending,'tomorrow afternoon')
+  await engine.message(pending,'yes')
+  const opt=await start('C')
+  await engine.message(opt,'STOP')
+  await start('D')
+  const queue=()=>engine.list('desk',{status:'attention'})
+  assert.equal(engine.list('other',{status:'attention'}).metrics.attention,0)
+  assert.deepEqual(queue().items.map(x=>x.attention),[
+    'Opt-out sync pending','Awaiting TMS receipt','Operator took over'
+  ])
+  assert.equal(queue().items[0].attemptedAt,event('C').attempted_at)
+  const page=engine.list('desk',{status:'attention',limit:1,offset:1})
+  assert.equal(page.items[0].id,pending)
+  assert.equal(page.metrics.attention,3)
+  available=true
+  await engine.operate(opt,'retry',{})
+  await engine.operate(pending,'retry',{})
+  await engine.message(assigned,'please help')
+  assert.equal(queue().items[0].attention,'Customer awaiting reply')
+  await engine.operate(assigned,'release',{})
+  assert.equal(queue().total,0)
+})
+
+test('an existing encrypted database gains review priorities without replacing queued jobs',async t=>{
+  const {mkdtempSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const dir=mkdtempSync(join(tmpdir(),'relay-upgrade-'))
+  const file=join(dir,'pilot.sqlite')
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const key=randomBytes(32)
+  const db=new Store(file,key)
+  const old=new Engine(db,{now:()=>base,client:()=>({write:async()=>{throw Error('offline')}})})
+  const {id}=await old.start('pilot',event('A'))
+  await old.message(id,'STOP')
+  const before=db.get(id)
+  db.db.exec('ALTER TABLE cases DROP COLUMN priority')
+  db.close()
+  const upgraded=new Store(file,key)
+  t.after(()=>upgraded.close())
+  assert.deepEqual(upgraded.query('pilot',{status:'attention'}).items,[before])
+  assert.equal(upgraded.summary('pilot').metrics.contacted,1)
+})
+
+test('a Saturday demo skips Sunday, honors brand limits and waits for a real confirmation',async t=>{
+  const {drill}=await import('../demo.mjs')
+  const {store,engine,advance,calls}=fixture(t)
+  advance(5*86400000)
+  const scope='demo:isolated'
+  const rules={tone:'friendly',languages:['hi'],allowedActions:['reattempt']}
+  store.policy({scope,event:{brand:'Wakefit'}},rules)
+  const c=await drill(engine,scope)
+  assert.equal(c.event.brand,'Plum')
+  assert.deepEqual(c.state.pending,{type:'reattempt',date:'2026-12-28',slot:'evening'})
+  assert.equal(calls.length,0)
+  assert.equal(engine.list('demo:other',{}).total,0)
+  await assert.rejects(drill(engine,'tms:isolated'),{status:400})
+  await engine.message(c.id,'yes')
+  assert.equal(calls.length,1)
 })

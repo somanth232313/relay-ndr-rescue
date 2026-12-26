@@ -46,6 +46,22 @@ export async function newDemo(engine,scope,{reason,lang,brand,simulateLoss},inde
   return engine.start(scope,event,'',simulateLoss==='on')
 }
 
+function slotExample(time) {
+  const sunday=new Date(time+86400000+19800000).getUTCDay()===0
+  return sunday?'Day after tomorrow evening please':'Tomorrow evening please'
+}
+
+export async function drill(engine,scope) {
+  const brand=brands.find(brand=>{
+    const policy=engine.store.policy({scope,event:{brand}})
+    return policy.languages.includes('en') && policy.allowedActions.includes('reattempt')
+  })
+  requireThat(brand,409,'Enable English and rescheduling for a demo brand first.')
+  const c=await newDemo(engine,scope,{brand,reason:'CUSTOMER_NOT_REACHABLE',lang:'en',simulateLoss:'on'})
+  await engine.message(c.id,slotExample(engine.now()))
+  return engine.store.get(c.id)
+}
+
 export async function seed(engine,scope) {
   return engine.serial(scope,async()=>{
     if (engine.store.db.prepare('SELECT 1 FROM cases WHERE scope=? LIMIT 1').get(scope)) return
@@ -67,8 +83,7 @@ export async function seed(engine,scope) {
       const c=await newDemo(runner,scope,{reason:reasons[code],lang,brand:brands[i%brands.length]},i)
       for(const input of turns) {
         time+=Math.max(10000,(target-time)/2)
-        const sunday=new Date(time+86400000+19800000).getUTCDay()===0
-        await runner.message(c.id,input ?? (sunday?'Day after tomorrow evening please':'Tomorrow evening please'))
+        await runner.message(c.id,input ?? slotExample(time))
       }
     }
   })

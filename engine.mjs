@@ -33,9 +33,21 @@ function say(c,role,text) {
   c.messages.push({role,text,at:iso(c.updated)})
   record(c,'message',({human:'Operator',agent:'Agent',customer:'Customer'})[role]+' · message '+c.messages.length)
 }
+function attention(c) {
+  if (c.job?.action.type==='opt_out') return 'Opt-out sync pending'
+  if (c.job) return c.due==null?'Check with dispatch':'Awaiting TMS receipt'
+  if (c.interrupted) return 'Reconcile earlier change'
+  if (c.status!=='human') return null
+  if (c.messages.at(-1)?.role==='customer') return 'Customer awaiting reply'
+  if (c.messages.at(-1)?.role==='human') return 'Operator replied'
+  if (c.reminded && !c.replied) return 'No reply after reminder'
+  return c.handoffReason || 'With operator'
+}
 function summarize(c) {
   const e = c.event
+  const attemptedAt=Date.parse(e.attempted_at)
   return {id:c.id, awb:e.awb,brand:e.brand,reason:e.reason_code,city:e.address.city,
+    attemptedAt:Number.isFinite(attemptedAt) && attemptedAt<=c.created ? iso(attemptedAt):null,attention:attention(c),
     lang:c.state.lang,status:c.status,action:c.outcome||c.job?.action.type||c.state.pending?.type||null,
     updatedAt:iso(c.updated),createdAt:iso(c.created),lastMessage:c.messages.at(-1)?.text||'',
     attempt:e.attempt_no,amount:e.cod_amount,retryable:!!c.job}
@@ -161,7 +173,11 @@ export class Engine {
         else {
           c.state=result.state
           c.opening=result.messages
-          if (result.action?.type==='handoff') { c.status='human'; c.due=null }
+          if (result.action?.type==='handoff') {
+            c.status='human'; c.due=null
+            c.handoffReason='Language outside brand rules'
+            record(c,'handoff',c.handoffReason)
+          }
           for(const text of c.opening) say(c,'agent',text)
         }
       }
@@ -213,6 +229,7 @@ export class Engine {
           result=await respond({event:c.event,state:c.state,text:text.trim(),now:new Date(c.updated),policy,checkPin})
         } catch {
           record(c,'error','Validation unavailable · no shipment change')
+          c.handoffReason='Validation unavailable'
           result={state:{lang:c.state.lang},action:{type:'handoff'},messages:[notice(c.state.lang,'handoff')]}
         }
       }
@@ -224,6 +241,7 @@ export class Engine {
         const current=this.store.policy(c)
         if (!stop && (!current.allowedActions.includes(type) || !current.languages.includes(c.state.lang))) {
           c.status='human'
+          c.handoffReason='Brand rules require review'
           result.messages=[notice(c.state.lang,'handoff')]
           record(c,'handoff','Brand policy requires staff review')
         } else {
@@ -243,7 +261,8 @@ export class Engine {
         record(c,'closed','Ended politely · no write')
       } else if (type==='handoff') {
         c.status='human'
-        record(c,'handoff','Assigned to desk')
+        c.handoffReason=result.reason || c.handoffReason || 'Staff review requested'
+        record(c,'handoff',c.handoffReason)
       } else if (c.state.pending) record(c,'proposal','Awaiting confirmation · '+c.state.pending.type)
       else if(c.state.suggestion) record(c,'dialogue','Local intent hint · '+c.state.suggestion.intent+' · clarification only')
       else record(c,'dialogue',type || 'Collecting details')
@@ -333,11 +352,13 @@ export class Engine {
         requireThat(!this.store.blocked(c),409,'Contact opted out')
         if (verb==='takeover' && c.status==='waiting') {
           c.status='human'
+          c.handoffReason='Operator took over'
           c.state={lang:c.state.lang}
           c.due=null
           record(c,'handoff','Desk took over · agent paused')
         } else if (verb==='release' && c.status==='human') {
           c.status='waiting'
+          delete c.handoffReason
           record(c,'release','Agent resumed · waiting for a new customer message')
         } else if (verb==='reply' && c.status==='human') {
           requireThat(typeof body.text==='string' && body.text.trim() && body.text.length<=1500 && c.messages.length<250)
