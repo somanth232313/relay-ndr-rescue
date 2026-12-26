@@ -1,8 +1,12 @@
 # Relay · NDR recovery desk
 
+[**Open the live desk**](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) · [Five verified sandbox actions](docs/live.md) · [Discovery](docs/discovery.md) · [Architecture](ARCHITECTURE.md) · [Tests](https://github.com/somanth232313/relay-ndr-rescue/actions/workflows/pilot.yml)
+
 A failed COD delivery becomes a short, multilingual conversation. Relay
 checks the requested slot or address, confirms the change, and records the
 courier instruction. An operator can see what happened and take over.
+The public desk needs no login. Its courier is simulated. The evaluator
+uses the organizer's TMS and waits for the result.
 An accepted slot, address or payment update counts as **a rescue opportunity**.
 A delivery scan is needed to prove the parcel arrived.
 
@@ -12,7 +16,7 @@ A delivery scan is needed to prove the parcel arrived.
 Review the proposed slot, choose **Yes, correct** and send it. The banner
 shows the result. Expand shipment details to inspect the timeline. Two requests should create
 one local courier record. The first response is discarded **after** the
-database insert. The retry uses the same key. This exercises the same transport
+simulated courier records the change. The retry uses the same key. This exercises the same transport
 code as the grader hooks with a simulated courier.
 
 ## Run locally
@@ -86,6 +90,10 @@ testing. [Transport assumptions and opt-in smoke test](docs/tms.md).
 ```sh
 npm test
 node scripts/clarifications.mjs
+node scripts/holdout.mjs
+node scripts/holdout.mjs test/fixtures/fresh.json
+node scripts/holdout.mjs test/fixtures/extended.json
+node scripts/holdout.mjs test/fixtures/audit.json
 node scripts/browser.mjs
 node scripts/calendar.mjs /path/to/sample_conversations.jsonl
 npm run eval -- /path/to/sample_conversations.jsonl
@@ -98,8 +106,22 @@ and Hindi. It uses a fresh temporary profile. [Mobile chat example](docs/chat-ta
 The last three commands need the organizer's pack outside the repository.
 Omit the paths to use `../pilot/`. The supplied samples informed development.
 [Evaluation details](docs/evaluation.md) include conditions and limitations.
+The pilot replay matched 300/300 at the Monday anchor. Before reviewing the
+last set of unfamiliar conversations, the agent matched 31/48. After fixes,
+all 188 additional cases pass as regressions. New phrasing remains the main
+source of uncertainty.
 
 ## Deployment
+
+The [public release](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) runs on
+Cloudflare Workers with D1 through Sites. It supports the full demo, anonymous
+customer links and both grading hooks. The public host has no standing TMS
+key or shared operator login. Use the **Node** deployment for the authenticated
+polling desk and full 2,000-event intake. Both use the same HTTP handlers,
+dialogue policy, encrypted records and TMS client. See [runtime differences
+and timer limits](ARCHITECTURE.md#public-worker).
+
+### Node service
 
 Use a single always-on Node 24 process with a durable writable disk, TLS
 termination and a secret manager. The Dockerfile runs as the unprivileged
@@ -118,17 +140,36 @@ Node service set the same environment variables and run `node server.mjs`.
   window, customer link, authenticated desk if enabled and the real smoke
   test before submitting. Keep the service available through January 31.
 - Avoid multi-replica or ephemeral functions. Do not ship the pilot data,
-  secrets, working database or development snapshots. No external deployment
-  is implied by these instructions.
+  secrets, working database or development snapshots.
+
+### Worker build
+
+Use Node 24. For a new Sites project, keep its generated project identity in
+`.openai/hosting.json` and set `"d1": "DB"`. Use the included migration under
+`drizzle/`. Set a private, persistent `DATA_KEY` as above and `EVAL_ENABLED=true`.
+`node scripts/build-worker.mjs` bundles the app to `dist/server/index.js` with
+esbuild 0.28.2. Sites applies the migration on publication. Use the deployment
+process for your own project. Site identity and deployment credentials are
+excluded from this repository.
+
+An optional local runtime test exercises Worker-specific crypto, D1,
+the embedded UI and a synthetic upstream. It runs without a hosting manifest.
+Only these optional build and simulation steps require npm registry packages.
+
+```sh
+npm install --no-save --no-package-lock miniflare@4.20260730.0
+node scripts/build-worker.mjs
+node scripts/worker-smoke.mjs
+```
 
 ## Status and AI usage
 
 | Area | Implementation and boundary |
 | --- | --- |
 | M1 | [Discovery and four-week targets](docs/discovery.md) |
-| M2, M4 | Polling, serviceability, bounded retries, durable commands and timeline. Hosted responses need live validation. |
+| M2, M4 | Polling, serviceability, bounded retries, durable commands and timeline. [All five write paths verified](docs/live.md) on a disposable organizer tenant. |
 | M3 | [Local intent model and dialogue policy](docs/agent.md). English, Hinglish, Hindi and Tamil with native scripts. |
-| M5 | Live polling inbox, filters, customer chat, operator takeover and metrics. |
+| M5 | Live inbox, prioritized review queue, filters, customer chat, operator takeover and metrics. |
 | M6 | No external inference, encrypted transcripts, opt-out gate, fixed agent copy and operator guardrails. |
 | G1, G2 | Offline replay, modeled rupees per rescue opportunity and editable per-brand rules. |
 | Bonus | PIN lookup and native-script replies. No outbound voice or physical WhatsApp dispatch. |
@@ -137,11 +178,15 @@ Codex assisted with requirements analysis, comparative research, architecture,
 implementation, translations, tests, fault injection and documentation. AI
 review passes examined the TMS, language engine and UI separately. They found
 a replay hazard across NDR IDs and a case where an OTP looked like a postal
-PIN. Regression tests cover both. Chrome checks exercise the visible demo. The local
+PIN. Regression tests cover both. Independent AI sessions wrote additional
+synthetic language checks. The [evaluation log](docs/evaluation.md) separates
+their first runs from results after review. The first hosted run exposed
+two Worker issues with string encryption and detached fetch calls. A local
+Worker test now covers both. Chrome checks exercise the visible demo. The local
 model uses hand-authored training phrases. Its sole authority is to narrow a
 clarifying question. The developer must review the implementation and explain
-the decisions personally. Native-speaker review and a live sandbox run are
-still necessary before operational use.
+the decisions personally. Native-speaker review and a measured field pilot
+remain necessary before real customer use.
 
 [Architecture](ARCHITECTURE.md) · [Trade-offs](docs/strategy.md) ·
 [Walkthrough and three-line summary](docs/demo.md)

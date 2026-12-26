@@ -16,12 +16,22 @@ this path from a resolved conversation.
 | --- | --- |
 | STOP or equivalent | Suppress the contact, issue the opt-out even during takeover, acknowledge once. This takes precedence over every brand rule. |
 | Abuse, price negotiation, unrelated requests | Close politely, decline concessions or return to delivery help, respectively. None authorizes a shipment write. |
-| Clear delivery request | Collect day and slot in either order. Today through three days ahead in IST, excluding Sundays. Multiple day references must agree. Ask again on conflicting days, negation or exact clock times. Confirm an absolute date and one named slot. Revalidate the day at confirmation. |
+| Clear delivery request | Collect day and slot in either order. Today through three days ahead in IST, excluding Sundays. A correction can replace an explicitly rejected option. Otherwise multiple day references must agree. Ask again on conflicts, unresolved negation or exact times. Confirm an absolute date and one named slot. Revalidate the day at confirmation. |
 | New address | Collect a numbered address, landmark and six-digit PIN. Reject malformed or competing PINs before serviceability. An acknowledgement cannot fill a missing landmark. Clear a disputed draft and ask for details again. |
 | Payment safety | Ask customers to keep labeled OTPs, passwords, CVVs and payment PINs private. These bypass postal PIN lookup. Refer reports of completed payment to the desk. |
 | Cash unavailable or refusal | Offer online payment through the TMS or a return when requested. Require explicit confirmation before either change. Never collect payment credentials. |
 | Ambiguous language | A local text model can narrow the next question. It cannot create a proposal or action. A customer can request a human. |
 | Unsupported language under brand policy, disallowed action or failed serviceability lookup | Hand over to staff. No shipment change. |
+
+## Confirmation boundary
+
+A positive lead can be followed by a short acknowledgement or an instruction
+for the proposed action. Repeating a delivery day and slot must agree with
+the draft when interpreted at the time of confirmation. A changed day or slot
+requires a new proposal. An address may end with a separately supplied pilot
+city. The parser removes a matching city and common conversational prefixes
+before showing the recap. A wrongly parsed field can still survive if the
+customer approves the recap. Staff should review unexpected city changes.
 
 ## Why use a local model?
 

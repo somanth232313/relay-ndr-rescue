@@ -2,8 +2,11 @@
 
 The provided pilot pack and API reference define the host, request paths,
 request bodies and retry contract. They do not include response examples.
-The local suite exercises the assumptions below. A pass against local
-fixtures does not establish compatibility with the hosted sandbox.
+The [hosted verification](live.md) checked the actual response shapes
+and all five write paths on a disposable tenant. The live list used a
+`data` array with top-level `next_page`. The PIN response included
+`pincode`, `valid` and `serviceable`. Other accepted envelopes are
+defensive compatibility choices covered locally.
 
 ## Contract assumptions
 

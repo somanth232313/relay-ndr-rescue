@@ -7,7 +7,7 @@ flowchart LR
   Lookup --> E
   Desk --> E[Case engine]
   Chat[Customer web chat] <--> E
-  E <--> DB[(SQLite WAL)]
+  E <--> DB[(SQLite on Node or D1 on Workers)]
   E --> Dialog[Local dialogue and language rules]
   Dialog -->|ambiguous input| Hint[Character trigram model]
   Hint -->|question only| Dialog
@@ -22,7 +22,7 @@ flowchart LR
 
 ## Boundaries and data
 
-One Node 24 process serves the UI, API and scheduler. Local scripts need no hosted
+In the full desk deployment, one Node 24 process serves the UI, API and scheduler. Local scripts need no hosted
 model, package registry or message broker. All routes go through the same
 `createApp` handler. The desk trusts a configured TMS key. A grader supplies
 its own key on each new conversation. The customer receives a link with a
@@ -47,6 +47,39 @@ can suppress only that AWB. Transcripts can contain customer-entered PII.
 They belong to authorized participants and never enter server logs or external
 AI prompts. No payment credentials are requested.
 
+## Public Worker
+
+The hosted demo and grading hooks use the same `app.mjs`, `engine.mjs`,
+`agent.mjs` and `tms.mjs` as Node. The Worker bundles the four UI assets.
+It enables evaluation and has no permanent tenant credential. Each grader
+request to start a conversation fetches the exact open AWB from the tenant.
+For authenticated background intake, use the Node service with a desk key.
+
+- D1 stores one encrypted snapshot per demo workspace or evaluation tenant.
+  `route` maps conversation UUIDs to keyed workspace identifiers. `workspace`
+  holds the encrypted payload, next due time and write lease. The workspace
+  ID binds the ciphertext. The snapshot includes suppression, receipt keys,
+  brand rules and the tenant's rolling request budget. Never rotate the
+  encryption key in place.
+- An atomic conditional claim serializes changes across Worker instances.
+  A four-minute lease recovers after a crash. A writer must still own the
+  lease when publishing the snapshot and new routes in a single D1 batch.
+  Concurrent requests wait briefly or receive 503. Confirmed TMS work is
+  checkpointed before network I/O. A failure after the courier commits
+  can replay the same key. Training receipts share the final snapshot.
+- A browser refresh reads the queue and selected conversation together.
+  Due work runs on workspace access. The public repository's scheduled
+  [readiness job](.github/workflows/pilot.yml) calls `/healthz` every 15
+  minutes through January 31, 2027 UTC. Each check starts a bounded sweep
+  of four due workspaces. A successful health response confirms database
+  access. The sweep runs asynchronously. Scheduling delays and idle
+  periods can delay reminders. The Node scheduler runs every ten seconds.
+- The adapter limits a snapshot to 1.9 MB and reserves space for receipts
+  before external writes. It reads a whole workspace per request. Use the
+  native row-based store for the 2,000-event pilot. The public deployment
+  is sized for isolated judging sessions. Neither mode sends real WhatsApp
+  messages, issues payments or observes final delivery scans.
+
 ## One shipment decision
 
 1. The reason code selects a language-aware opener. A local statistical
@@ -61,10 +94,10 @@ AI prompts. No payment credentials are requested.
    cases with dispatch. Each new job is scoped to the tenant, event, AWB and
    action. Jobs persisted by older versions retain their original keys.
    Save the confirmed payload, retry time and
-   stable idempotency key in SQLite before calling the sandbox. A successful
+   stable idempotency key in the active store before calling the sandbox. A successful
    response records the outcome and final message together. A transport error
    records uncertainty. Never issue a second booking to repair a missing receipt.
-4. The scheduler visits due cases every ten seconds. A restart can replay
+4. The Node scheduler visits due cases every ten seconds. A restart can replay
    the same command. It sends one reminder after 30 minutes of initial silence,
    assigns the case to the desk 60 minutes later, and never chases a reply
    after the first response. Takeover clears the draft. Release requires
@@ -88,9 +121,10 @@ AI prompts. No payment credentials are requested.
   falling back to intake time if the timestamp is missing, invalid or future.
   The median excludes unresolved cases. Filters affect the inbox only.
   The single writer invalidates a bounded in-memory summary on every case save.
-- In the optional demo fault, a local SQLite table records the transport key
-  then the mock drops the response. A unique constraint rejects the second
-  insert. The panel counts actual transport attempts and inserted rows.
+- In the optional demo fault, a SQLite unique key on Node or a set in
+  the Worker snapshot records the transport key. The simulator then drops
+  the response. Replaying the same key leaves a single logical record.
+  The panel counts the transport attempts and accepted records.
 
 ## Failure model and limits
 
@@ -101,7 +135,7 @@ AI prompts. No payment credentials are requested.
   and reference. One transaction blocks the contact, suppresses active sibling
   cases and saves the opt-out command. Acknowledged effects cannot be undone.
   A failed opt-out remains locally blocked and visible for retry.
-- Keep one process and one persistent volume. In-memory locks and quotas are
+- For Node, keep one process and one persistent volume. In-memory locks and quotas are
   not distributed. For more workers, partition by tenant, move job leases,
   per-contact suppression checks and quota reservations into shared transactions,
   and add an append-only shipment ledger with reconciled delivery scans.

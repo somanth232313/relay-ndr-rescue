@@ -1,5 +1,12 @@
 # Five-minute demonstration
 
+**If you have one minute**, open the [live desk](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/)
+in a fresh window. Say “A wrong slot can cost us the second attempt. Watch
+what happens when a customer changes their mind.” Correct the first proposal,
+show the new date and slot, then confirm. Point to the timeline. Explain
+that the desk simulates the courier and show the [five sandbox checks](live.md)
+for independent evidence of what the TMS recorded.
+
 1. **Problem, 30 seconds.** The desk reaches about 35% of customers.
    A late call can lose the order. The pilot's target is a first chat within
    30 minutes, with less than 24% RTO in the agreed cohort after four weeks.
@@ -21,9 +28,9 @@
    UI counts rescue opportunities and how delivery scans will measure lift.
 
 If connectivity drops, run the local demo and offline tests. The
-[desk](desk.png) and [Tamil customer chat](chat-ta.png) captures are from
-synthetic local sessions. Explain which
-requests are simulated. This backup does not replace the required live link.
+[desk](desk.png), [Tamil customer chat](chat-ta.png) and [mobile retry result](result-mobile.png)
+captures are from synthetic sessions on the live site. Explain which
+requests are simulated. Keep the required live link available.
 
 ## Walkthrough questions
 
@@ -48,13 +55,21 @@ errors, human review burden, duplicate writes and next-attempt delivery scans.
 Reconcile RTO denominators with the client and randomize within comparable
 cohorts before drawing causal conclusions.
 
-**What would you improve?** Verify real service responses, test language
-coverage on independently annotated exchanges, and join courier scans to
-measure incremental deliveries. Require native-speaker and privacy review
-before real customer rollout.
+**How good is the agent on new conversations?** The pilot replay matched
+300/300 at the Monday anchor. The last unfamiliar set scored 31/48 before
+review. One address included extra words. All four reviewed sets now pass.
+I would sample new conversations with native speakers and check wrong
+writes separately from extra clarifications before expanding automation.
+
+**What did the sandbox prove?** We read the courier timeline independently
+and saw one new event on each of five shipments. A payment link left the
+shipment awaiting payment. I would join courier scans to measure actual
+delivery lift and run a privacy review before real customer rollout.
 
 ## Submission text · three lines
 
+```text
 Relay helps recover failed COD deliveries in English, Hinglish, Hindi and Tamil, with confirmed changes and human takeover.
-A local intent model helps clarify requests. Node and SQLite persist confirmed TMS actions and replay uncertain writes with the same key.
-Next I would verify delivery lift and true cost per rescue using courier scans and a randomized pilot.
+A local model clarifies requests. Node and Cloudflare Workers share one agent that saves each confirmed TMS action and retries with the same key.
+Next I would join courier scans to a randomized pilot to measure extra deliveries and cost per extra delivery.
+```

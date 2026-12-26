@@ -44,7 +44,7 @@ ineligible slot. The sample format supplies relative days but no anchor date.
 ### Modeled cost
 
 A rescue proxy is a correctly recorded re-attempt, address correction or
-prepaid conversion. A return, silence, STOP or polite close earns no credit.
+payment link request. A return, silence, STOP or polite close earns no credit.
 Using **illustrative inputs** of ₹100 allocated compute, ₹0.50 per outbound
 message and ₹10 per handoff, 820 outbound messages and 21 handoffs cost
 ₹720 for 183 proxies, **₹3.93 per proxy**. Set `FIXED_INR`, `MESSAGE_INR`
@@ -88,11 +88,53 @@ model, so this is a comparison on known cases.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Initial diagnostic, 0d5cb1b | 14/30 | 9/10 | 3 | 14 | 0 |
 | Expanded phrases and English function word filtering, 03dc169 | 27/30 | 10/10 | 0 | 3 | 0 |
+| Updated policy and language recognition, 13eca24 | 28/30 | 10/10 | 0 | 2 | 0 |
 
-The new model provided 26 hints. A direct rule handled one additional request.
-An indirect cash shortage, a location change and an indirect return still
-produced general replies. Confirm accuracy on independently labeled,
-native-speaker examples before expanding automation.
+The last run used 27 model hints. A direct rule handled one additional request.
+An indirect cash shortage and a request to send a parcel back to the shop
+still produced general replies. A follow-up “yes” authorized no actions in
+any of the 40 exchanges.
+
+## Unfamiliar conversations
+
+Independent AI review sessions wrote four sets of synthetic conversations.
+Each set was scored on a frozen candidate before inspecting the misses.
+Later candidates include learning from earlier sets. Each row is a separate
+comparison with the original baseline on the same cases.
+
+| Fixture | Original b5c5f88 | Candidate | First look | Writes with an error / attempted | After review, 13eca24 |
+| --- | ---: | --- | ---: | ---: | ---: |
+| independent | 19/52 | 00461ab | 22/52 | 1/9 | 52/52 |
+| fresh | 17/40 | 87c96d2 | 21/40 | 1/11 | 40/40 |
+| extended | 16/48 | 0b27fb9 | 22/48 | 3/11 | 48/48 |
+| audit | 21/48 | f95ba99 | 31/48 | 1/17 | 48/48 |
+
+The last first-look run missed 16 cases without a write. One write included
+extra words in an address. Review led to tighter street boundaries, separate
+handling of payment and delivery refusals, and recognition of longer approvals
+only when the action and any repeated slot agree. Tests include corrections,
+conditions, invalid PINs and conflicting requests. The post-review result
+of 188/188 with 124 expected writes and zero incorrect writes measures
+regression coverage. None of these sets remains blind. We need a new,
+independently labeled sample from native speakers to estimate field accuracy.
+
+The runner uses December 22 at 08:30 IST, synthetic shipments in Bengaluru
+and a test service that accepts only 560xxx PINs. Strict checks include
+the final action, count, supplied fields, the proposal before confirmation
+and opt-out silence. A missing confirmation or a leftover proposal counts as
+a miss. The runner does not grade every sentence.
+
+To repeat a comparison, run this from a full clone. Use the same current
+runner and fixture for both revisions. A miss produces a nonzero exit.
+
+```sh
+revision=f95ba99
+work=$(mktemp -d)
+git archive "$revision" | tar -x -C "$work"
+cp scripts/holdout.mjs "$work/scripts/"
+node "$work/scripts/holdout.mjs" "$PWD/test/fixtures/audit.json"
+node scripts/holdout.mjs test/fixtures/audit.json
+```
 
 ## Local system checks
 
