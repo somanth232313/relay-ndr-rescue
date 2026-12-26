@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {respond} from '../agent.mjs'
+
+const now=new Date('2027-01-04T05:30:00Z') // Monday in India
+const event={reason_code:'CUSTOMER_NOT_REACHABLE',payment_mode:'COD'}
+const send=(text,state,extra={})=>respond({event,text,state,now,checkPin:async()=>true,...extra})
+
+test('remove instructions before a numbered street address and keep unit details', async()=>{
+  for (const [input,line1,landmark] of [
+    ['Old street was wrong. Kindly ship my order to Flat 11A, Sun Ct., near Bird Park, PIN 600010','Flat 11A, Sun Ct','Bird Park'],
+    ['Please update my address. House No. 8, First St. Landmark: School. PIN 600010','House No. 8, First St','School'],
+    ['पता बदलें। मकान ४, छोटी गली, मंदिर के पास, पिन ६०००१०','मकान 4, छोटी गली','मंदिर'],
+    ['முகவரி மாறியது. வீட்டு எண் 18, மலர் தெரு, கடை அருகில், பின் கோடு 600010','வீட்டு எண் 18, மலர் தெரு','கடை']
+  ]) {
+    const proposal=await send(input)
+    assert.equal(proposal.action,undefined)
+    const expected={type:'address_update',line1,landmark,pincode:'600010'}
+    assert.deepEqual(proposal.state.pending,expected)
+    assert.deepEqual((await send('Yes, use that address',proposal.state)).action,expected)
+  }
+})
+
+test('repeat day and slot only approves an exact match, including after an IST date rollover',async()=>{
+  const {state}=await send('Wednesday morning')
+  for(const [day,date] of [['Tuesday','2027-01-05'],['Wednesday','2027-01-06'],['Thursday','2027-01-07']]){
+    for(const slot of ['morning','afternoon','evening']) {
+      const result=await send('Yes, '+day+' '+slot+' is correct.',state)
+      const same=day==='Wednesday' && slot==='morning'
+      assert.deepEqual(result.action,same?state.pending:undefined)
+      if(!same) assert.deepEqual(result.state.pending,{type:'reattempt',date,slot})
+    }
+  }
+  const text='yes, tomorrow morning'
+  const tuesday=await send('tomorrow morning')
+  const next=await send(text,tuesday.state,{now:new Date('2027-01-04T18:30:00Z')})
+  assert.equal(next.action,undefined)
+  assert.equal(next.state.pending.date,'2027-01-06')
+  for(const suffix of ['?', ' unless plans change', ' at 9', ' or Thursday', ' but no']) {
+    assert.equal((await send('yes Wednesday morning'+suffix,state)).action,undefined)
+  }
+})
+
+test('a stated replacement must actually change the rejected day or slot',async()=>{
+  const {state}=await send('Wednesday morning')
+  for(const input of ['not Wednesday. Wednesday afternoon','not morning, tomorrow morning',
+    'Wednesday, not Wednesday','5 जनवरी और 6 जनवरी सुबह','ஜனவரி 5, ஜனவரி 6 காலை']) {
+    assert.equal((await send(input,state)).state.pending,undefined,input)
+  }
+  for(const [input,approval] of [
+    ['परसों की जगह कल शाम','हाँ, कल शाम ठीक है'],
+    ['Wednesday nahi. Tuesday evening','haan Tuesday evening pakka'],
+    ['இன்று காலை வேண்டாம். நாளை மாலை','ஆம் நாளை மாலை சரி']
+  ]) {
+    const revised=await send(input,state)
+    assert.equal(revised.action,undefined)
+    const expected={type:'reattempt',date:'2027-01-05',slot:'evening'}
+    assert.deepEqual(revised.state.pending,expected,input)
+    assert.deepEqual((await send(approval,revised.state)).action,expected)
+  }
+  assert.equal((await send('தேதியை மாற்ற வேண்டாம்',state)).state.pending,undefined)
+})
+
+test('booking, address, return and prepaid instructions cannot authorize each other',async()=>{
+  const cases=[
+    ['tomorrow evening','yes book it'],
+    ['House 8, near City Plaza, PIN 400035','ji haan, isi address par bhej do'],
+    ['cancel the parcel','yes send it back'],
+    ['I want to pay online','yes share the link']
+  ]
+  for(const [request,approval] of cases){
+    const {state}=await send(request)
+    assert.ok(state.pending)
+    for(const [,other] of cases){
+      const result=await send(other,state)
+      assert.deepEqual(result.action,approval===other?state.pending:undefined,other)
+      assert.equal((await send(other+' if possible',state)).action,undefined)
+    }
+  }
+})
+
+test('distinguish not yet paid from a payment needing verification',async()=>{
+  const result=await send("I haven't paid yet, can I have a payment link?")
+  assert.equal(result.action,undefined)
+  assert.deepEqual(result.state.pending,{type:'prepaid'})
+  for(const report of ['Already paid.', "I haven't paid by card but I paid via UPI."]) {
+    assert.equal((await send(report,result.state)).action.type,'handoff')
+  }
+})
