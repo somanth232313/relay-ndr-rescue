@@ -1,3 +1,4 @@
+import {Buffer} from 'node:buffer'
 // The sandbox deduplicates writes only when every replay uses the original key.
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -64,12 +65,12 @@ function retryDelay(value, now) {
 
 // Charge *all* attempts including retries. Taking a slot is synchronous between
 // awaits so that concurrent callers cannot take the same slot in one process.
-async function reserve(key, clock, limit) {
+async function reserve(key, clock, limit, shared) {
   const start = clock.now()
   while (true) {
     const now = clock.now()
-    if (!quotas.has(key)) quotas.set(key, { times: [], cooldown: 0 })
-    const bucket = quotas.get(key)
+    if (!shared && !quotas.has(key)) quotas.set(key, { times: [], cooldown: 0 })
+    const bucket = shared ?? quotas.get(key)
     while (bucket.times.length && bucket.times[0] <= now - MINUTE) bucket.times.shift()
     const availableAt = bucket.times.length >= limit ? bucket.times.at(-limit) + MINUTE : now
     const until = Math.max(availableAt, bucket.cooldown)
@@ -122,13 +123,14 @@ function eventPage(body,onInvalid) {
 export class TMS {
   #key
   #quota
+  #shared
   #base
   #onAttempt
   #clock
   #fetch
   #timeout
 
-  constructor({ key, baseUrl = SANDBOX, onAttempt = () => {}, clock = systemClock,
+  constructor({ key, bucket, baseUrl = SANDBOX, onAttempt = () => {}, clock = systemClock,
     fetchImpl = globalThis.fetch, timeoutMs = 8000 }) {
     requireField(token(key, 1024))
     const url = URL.parse(baseUrl)
@@ -137,6 +139,7 @@ export class TMS {
         ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))))
     this.#base = url.href.replace(/\/$/, '')
     this.#key = key
+    this.#shared = bucket
     this.#quota = createHash('sha256').update(key).digest('hex')
     this.#onAttempt = onAttempt
     this.#clock = clock
@@ -163,7 +166,7 @@ export class TMS {
       body: JSON.stringify(payload), redirect: 'manual' }
     for (let attempt = 1; ; attempt++) {
       // Reserve capacity for confirmations and opt-outs during a long sync.
-      const bucket = await reserve(this.#quota, this.#clock, operation === 'list' ? 25 : 30)
+      const bucket = await reserve(this.#quota, this.#clock, operation === 'list' ? 25 : 30, this.#shared)
       let hint = 0
       let status = 0
       let error

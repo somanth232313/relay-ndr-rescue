@@ -8,16 +8,14 @@ const reasons=['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTOME
 const cities=['Bengaluru','Mumbai','Chennai','Pune','Delhi','Lucknow','Hyderabad','Patna']
 
 export function demoClient(store,{scope,onAttempt,simulateLoss,now=Date.now}={}) {
-  store.db.exec('CREATE TABLE IF NOT EXISTS demo_writes(id TEXT PRIMARY KEY, action TEXT)')
   return {
     async checkPin(pin) {
       // Demonstration coverage only. Never used in the remote sandbox.
       return /^(?:11|22|40|41|50|56|60|64|80)\d{4}$/.test(pin)
     },
     async write(event,action,id) {
-      const insert=store.db.prepare('INSERT OR IGNORE INTO demo_writes VALUES (?,?)')
       if(!simulateLoss || action.type==='opt_out') {
-        insert.run(id,action.type)
+        store.demoWrite(id,action.type)
         return {status:200}
       }
       // Keep the actual transport and retry loop. Only the courier is local.
@@ -25,9 +23,9 @@ export function demoClient(store,{scope,onAttempt,simulateLoss,now=Date.now}={})
       const transport=new TMS({key:scope,onAttempt,
         clock:{now,sleep:ms=>new Promise(resolve=>setTimeout(resolve,ms))},
         fetchImpl:async (_url,request)=>{
-          const result=insert.run(request.headers['Idempotency-Key'],action.type)
-          effects+=result.changes
-          if(result.changes) throw Error('Simulated loss after commit')
+          const changes=store.demoWrite(request.headers['Idempotency-Key'],action.type)
+          effects+=changes
+          if(changes) throw Error('Simulated loss after commit')
           return Response.json({ok:true})
         }})
       const receipt=await transport.write(event,action,id)
@@ -64,7 +62,7 @@ export async function drill(engine,scope) {
 
 export async function seed(engine,scope) {
   return engine.serial(scope,async()=>{
-    if (engine.store.db.prepare('SELECT 1 FROM cases WHERE scope=? LIMIT 1').get(scope)) return
+    if (engine.store.count(scope)) return
     let time=engine.now()
     const runner=new Engine(engine.store,{client:engine.client, now:()=>time})
     // Customer inputs only. Outcomes, timings, actions and KPIs come from the engine.

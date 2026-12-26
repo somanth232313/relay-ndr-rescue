@@ -1,13 +1,9 @@
 import { DatabaseSync } from 'node:sqlite'
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
+import {Records,priority,metrics,defaultPolicy} from './records.mjs'
 
-// A locally blocked contact can still need an opt-out receipt from the TMS.
-const priority = c => c.job?.action.type==='opt_out' ? 3 :
-  c.job || c.interrupted ? 2 : c.status==='human' ? 1 : 0
-
-export class Store {
+export class Store extends Records {
   constructor(file, key) {
-    this.key = key
+    super(key)
     this.summaries = new Map()
     this.db = new DatabaseSync(file)
     this.db.exec(`
@@ -56,38 +52,12 @@ export class Store {
       priority=excluded.priority`)
   }
 
-  hash(...parts) {
-    return createHmac('sha256', this.key).update(JSON.stringify(parts)).digest('hex')
-  }
-
-  seal(c) {
-    const iv = randomBytes(12)
-    const cipher = createCipheriv('aes-256-gcm', this.key, iv)
-    cipher.setAAD(Buffer.from(c.id))
-    const body = cipher.update(JSON.stringify(c))
-    return Buffer.concat([iv, body, cipher.final(), cipher.getAuthTag()])
-  }
-
-  open(row) {
-    if (!row) return null
-    const b = row.payload
-    const cipher = createDecipheriv('aes-256-gcm', this.key, b.slice(0,12))
-    cipher.setAAD(Buffer.from(row.id))
-    cipher.setAuthTag(b.slice(-16))
-    return JSON.parse(Buffer.concat([cipher.update(b.slice(12,-16)), cipher.final()]))
-  }
-
   save(c) {
     const e = c.event
     this.summaries.delete(c.scope)
     this.saveCase.run(c.id,c.scope,e.ndr_id,e.awb,c.contact,c.status,e.brand,e.reason_code,
       e.address.city,c.created,c.updated,c.duration ?? null,c.due ?? null,c.outcome ?? null,this.seal(c),
       Number(c.opening.length>0),this.delay(c),priority(c))
-  }
-
-  delay(c) {
-    const elapsed=c.created-Date.parse(c.event.attempted_at)
-    return Number.isFinite(elapsed) && elapsed>=0 ? elapsed : null
   }
 
   shipment(scope,awb,except='') {
@@ -130,8 +100,7 @@ export class Store {
     const args = [c.scope,c.event.brand]
     if (value) this.db.prepare('INSERT OR REPLACE INTO policies VALUES(?,?,?)').run(...args,JSON.stringify(value))
     const row = this.db.prepare('SELECT config FROM policies WHERE scope=? AND brand=?').get(...args)
-    return row ? JSON.parse(row.config) : {tone:'friendly', languages:['en','hi','hinglish','ta'],
-      allowedActions:['reattempt','address_update','prepaid','rto']}
+    return row ? JSON.parse(row.config) : defaultPolicy()
   }
   due(now) {
     return this.db.prepare('SELECT id FROM cases WHERE due<=? ORDER BY due LIMIT 200').all(now)
@@ -160,21 +129,18 @@ export class Store {
   summary(scope) {
     if (this.summaries.has(scope)) return this.summaries.get(scope)
     const all = this.db.prepare('SELECT reason,brand,status,duration,outcome,contacted,delay,priority FROM cases WHERE scope=?').all(scope)
-    const times = all.filter(c => c.duration!=null).map(c=>c.duration+(c.delay??0)).sort((a,b)=>a-b)
-    const n = times.length
-    const rescued = all.filter(c=>['reattempt','address_update','prepaid'].includes(c.outcome)).length
-    const contacted = all.filter(c=>c.contacted).length
-    const timed = all.filter(c=>c.contacted && c.delay!=null)
-    const unique = k=>[...new Set(all.map(c=>c[k]))].sort()
-    const result={brands:unique('brand'), reasons:unique('reason'),
-      metrics:{contacted, resolved:n, rescued, rescuedPct: Math.round(1000*rescued/(contacted||1))/10,
-        attention:all.filter(c=>c.priority>0).length,
-        timed:timed.length,onTime:timed.filter(c=>c.delay<=1800000).length,
-        medianMinutes:n ? Math.round((times[Math.floor((n-1)/2)]+times[Math.floor(n/2)])/120000) : 0,
-        waiting:all.filter(c=>c.status==='waiting').length, human:all.filter(c=>c.status==='human').length}}
+    const result=metrics(all)
     if (this.summaries.size>=32) this.summaries.delete(this.summaries.keys().next().value)
     this.summaries.set(scope,result)
     return result
+  }
+  caseScope(id) {
+    return this.db.prepare('SELECT scope,awb FROM cases WHERE id=?').get(id)
+  }
+  count(scope) { return this.db.prepare('SELECT count(*) n FROM cases WHERE scope=?').get(scope).n }
+  demoWrite(id,type) {
+    this.db.exec('CREATE TABLE IF NOT EXISTS demo_writes(id TEXT PRIMARY KEY, action TEXT)')
+    return this.db.prepare('INSERT OR IGNORE INTO demo_writes VALUES (?,?)').run(id,type).changes
   }
   close() { this.db.close() }
 }

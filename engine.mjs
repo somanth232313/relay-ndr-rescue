@@ -84,7 +84,7 @@ export class Engine {
   }
   token(c) { return this.store.hash('chat',c.id,c.scope) }
   withCase(id,fn) {
-    const row=this.store.db.prepare('SELECT scope,awb FROM cases WHERE id=?').get(id)
+    const row=this.store.caseScope(id)
     requireThat(row,404,'Unknown conversation')
     return this.serial(shipmentLock(row.scope,row.awb),()=>fn(this.store.get(id)))
   }
@@ -280,6 +280,8 @@ export class Engine {
       this.store.save(c)
       return []
     }
+    // An asynchronous store must durably checkpoint before the courier call.
+    await this.store.checkpoint?.()
     job.tries++
     let replies=[]
     try {
