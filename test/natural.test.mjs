@@ -134,3 +134,15 @@ test('declining a payment link never creates a return, and a missed call is dist
   assert.equal((await send(missed)).state.pending?.slot,'evening')
   assert.equal((await send(missed+' और कुछ छूट दो')).action.type,'no_promise')
 })
+
+test('address save verbs only approve an address and reject conditions or new details',async()=>{
+  const address=(await send('House 8, Fourth Lane, near Park, 600045')).state
+  const others=await Promise.all(['return it','tomorrow morning','send me a payment link'].map(text=>send(text)))
+  for(const text of ['ji pata save kar dijiye','ஆம் புதிய முகவரியை சேமிக்கவும்','हाँ पता सेव कर दें','yes please save the corrected address']) {
+    assert.deepEqual((await send(text,address)).action,address.pending,text)
+    for (const {state} of others) assert.notEqual((await send(text,state)).action?.type,state.pending.type,text)
+    for (const suffix of ['?',' except PIN',' 600033',' नहीं',' வேண்டாம்',' mat karo']) {
+      assert.notEqual((await send(text+suffix,address)).action?.type,'address_update',text+suffix)
+    }
+  }
+})

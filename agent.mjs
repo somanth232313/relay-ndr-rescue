@@ -233,9 +233,9 @@ function addressFields(text, last = {}, city) {
 // Match complete replies. Do not authorize a new instruction that merely starts with "yes".
 const confirmation = [
   /^(?:y(?:es+|ep|eah)?|sure|ok(?:ay)?|correct|i confirm|confirm(?:ed)?|go ahead|do it|that'?s (?:right|correct)|right|sounds good|(?:this|that|it) works(?: for me)?|proceed|👍)$/,
-  /^(?:ha+n?(?:ji)?|ji|bilkul|pakka|confirm hai|sahi(?: hai)?|th(?:ee|i)k(?: hai)?|(?:confirm |pakka )?ka?r ?do|karo|kar (?:dijiye|dena)|kijiye)$/,
+  /^(?:ha+n?(?:ji)?|ji|bilkul|pakka|confirm hai|(?:bilkul )?sahi(?: hai)?|th(?:ee|i)k(?: hai)?|(?:confirm |pakka )?ka?r ?do|karo|kar (?:dijiye|dena)|kijiye)$/,
   /^(?:हाँ|हां|जी|बिल्कुल|बिलकुल|सही(?: है)?|ठीक(?: है)?|(?:(?:कन्फर्म|पक्का) )?कर (?:दो|दीजिए|दें)|कीजिए|पक्का)$/,
-  /^(?:ஆம்|ஆமா(?:ம்|ங்க)?|சரி(?: தான்)?|சரிதான்|உறுதி(?: செய்கிறேன்)?|(?:உறுதி )?(?:செய்யுங்க(?:ள்)?|பண்ணுங்க(?:ள்)?)|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/
+  /^(?:ஆம்|ஆமா(?:ம்|ங்க)?|சரி(?: தான்)?|சரிதான்|சரியாக (?:இருக்கு|உள்ளது)|உறுதி(?: செய்கிறேன்)?|(?:உறுதி )?(?:செய்யுங்க(?:ள்)?|பண்ணுங்க(?:ள்)?)|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/
 ]
 // A repeated instruction can only approve a proposal of the same type.
 // Corrections with new numbers, dates or qualifications must be parsed again.
@@ -247,9 +247,9 @@ const restatement = {
   ],
   address_update:[
     /^(?:(?:save|use|update) (?:it|(?:this|that|the) (?:new |corrected )?address)|(?:this|that|the (?:address|second one)) is correct)$/,
-    /^(?:(?:yehi|yahi|address) sahi hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do)|(?:update|save) kar(?: do|o))$/,
-    /^(?:(?:यही |अब )?पता सही है|बदल (?:दो|दें|दीजिए)|इसी पते पर भेज (?:दें|दीजिए)|(?:अपडेट कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दें|लीजिए|दीजिए))$/u,
-    /^(?:(?:இதுதான் )?சரியான முகவரி|முகவரி சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்கள்|மாற்றுங்க(?:ள்)?)|மாற்றுங்க(?:ள்)?|மாற்றிவிடுங்கள்|சேமிங்க)$/u
+    /^(?:(?:yehi|yahi|address) sahi hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do)|(?:(?:yehi |yahi |naya )?(?:address|pata) )?(?:update|save) kar(?: do|o| dijiye))$/,
+    /^(?:(?:यही |अब )?पता सही है|बदल (?:दो|दें|दीजिए)|इसी पते पर भेज (?:दें|दीजिए)|(?:(?:इसे |पता )?(?:सेव|अपडेट) कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दें|लीजिए|दीजिए))$/u,
+    /^(?:(?:இதுதான் )?சரியான முகவரி|முகவரி சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்கள்|மாற்றுங்க(?:ள்)?)|மாற்றுங்க(?:ள்)?|மாற்றிவிடுங்கள்|(?:(?:இந்த |புதிய )?முகவரியை )?(?:சேமிங்க|சேமிச்சிடுங்க|சேமிக்கவும்))$/u
   ],
   prepaid:[
     /^(?:send|share)(?: me)? (?:a |the )?(?:payment |upi )?link$/,
