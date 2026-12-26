@@ -1,5 +1,5 @@
 // Optional, local-only Chrome regression. Run with Node 24.4+ and Chrome on PATH.
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -24,6 +24,8 @@ const server = createServer(httpAdapter(app.handle)).listen(0,'127.0.0.1')
 await once(server,'listening')
 const base = 'http://127.0.0.1:' + server.address().port
 const profile = await mkdtemp(tmpdir()+'/relay-chrome-')
+const captures = process.argv.includes('--screenshots') && await mkdtemp(tmpdir()+'/relay-screens-')
+if (captures) console.log('Synthetic session screenshots in', captures)
 const chrome = spawn(process.env.CHROME || 'google-chrome', [
   '--headless','--disable-background-networking','--no-first-run','--disable-default-apps',
   '--disable-sync','--disable-component-update','--disable-extensions','--disable-dev-shm-usage',
@@ -73,6 +75,14 @@ async function size(width,height) {
 async function checkWidth() {
   const bounds = await evaluate('[document.documentElement.scrollWidth,innerWidth]')
   assert.equal(bounds[0],bounds[1],'Unexpected horizontal scrolling')
+  assert.ok(await evaluate('document.querySelector("#top").hidden || document.querySelector("#top").scrollWidth <= document.documentElement.clientWidth'), 'Toolbar too wide')
+}
+async function capture(name) {
+  if (!captures) return
+  await evaluate('document.fonts.ready.then(()=>true)')
+  await delay(200)
+  const {data} = await call('Page.captureScreenshot')
+  await writeFile(captures+'/'+name+'.png', Buffer.from(data,'base64'))
 }
 async function checkScripts() {
   // DOM text can pass even when every character paints as the same missing glyph.
@@ -103,6 +113,19 @@ try {
   await call('Page.navigate',{url:base})
   await until('document.querySelector(".case-row")?.offsetWidth')
   await checkWidth()
+  await capture('desk')
+  assert.equal(await evaluate('document.querySelector("#attention-count").textContent'),'2')
+  await click('#query')
+  await call('Input.insertText',{text:'Wakefit'})
+  await until('document.querySelectorAll(".case-row").length < 12')
+  await click('#attention')
+  assert.equal(await evaluate('document.querySelector("#query").value'),'')
+  await until('document.querySelectorAll(".case-row .handoff").length===2 && document.querySelectorAll(".case-row").length===2')
+  await until('document.querySelector("#case-note .review")?.textContent.includes("since the failed attempt")')
+  assert.ok(await evaluate('document.querySelector("[data-role=human]").matches("[aria-pressed=true]")'))
+  await capture('attention')
+  await click('#attention')
+  await until('document.querySelectorAll(".case-row").length===12')
   await click('#query')
   await call('Input.insertText',{text:'unknown shipment'})
   await until('document.querySelector("#reset")')
@@ -110,12 +133,14 @@ try {
   await until('document.querySelectorAll(".case-row").length===12')
   await click('[data-filter=human]')
   await until('document.querySelector("#thread-head [data-action=release]")')
+  assert.ok(await evaluate('document.activeElement.matches("[data-filter=human]")'))
   await click('[data-filter=""]')
   await until('document.querySelector("#suggest button")')
   await size(1024,768)
   await checkWidth()
   await size(320,568)
   await checkWidth()
+  await capture('inbox-small')
   await click('.case-row')
   await until('document.querySelector("#thread").offsetWidth')
   await checkWidth()
@@ -143,10 +168,31 @@ try {
   await until('document.querySelector("#thread-head .resolved") && !document.body.classList.contains("inspect")')
   console.log('Inbox, filters, confirmation and shipment history passed')
 
+  const effects=()=>store.db.prepare('SELECT COUNT(*) AS n FROM demo_writes').get().n
+  const before=effects()
+  await click('#drill')
+  await until('document.querySelector("#case-note .simulation") && document.querySelector("#suggest button")?.textContent.includes("Yes")')
+  await checkWidth()
+  await capture('drill-mobile')
+  await click('#suggest button')
+  assert.equal(effects(),before,'A suggested draft must not cause a courier action')
+  await click('#send')
+  await until('document.querySelector(".simulation")?.textContent.includes("2 requests · 1 new courier record")')
+  assert.equal(effects(),before+1)
+  await capture('result-mobile')
+  await size(1366,768)
+  await until('document.querySelector(".bubble:last-child").getBoundingClientRect().bottom <= document.querySelector("#messages").getBoundingClientRect().bottom')
+  await capture('result')
+  await size(390,844)
+  console.log('One-click drill waited for confirmation and created one local courier record')
+
   await click('#new-case')
+  await until('document.querySelector("#sheet").open')
+  const previousCase=await evaluate('document.querySelector("#thread-head a").pathname')
   await click('[name=simulateLoss]')
   await click('#sheet-body button')
-  await until('document.querySelector(".simulation")')
+  await until('document.querySelector(".simulation") && !document.querySelector("#sheet").open')
+  assert.notEqual(await evaluate('document.querySelector("#thread-head a").pathname'),previousCase)
   for(let step=0;step<2;step++) {
     await click('#suggest button')
     await click('#send')
@@ -171,7 +217,9 @@ try {
   await call('Page.navigate',{url:link})
   await until('document.body.classList.contains("standalone") && document.querySelector("#draft").offsetWidth')
   await checkWidth()
+  assert.equal(await evaluate('document.querySelector("#drill").offsetWidth'),0)
   assert.equal(await evaluate('document.querySelector("#workspace").lang'),'ta')
+  await capture('chat-ta')
   await click('#draft')
   testRetry=true
   await call('Input.insertText',{text:'STOP'})
@@ -182,9 +230,13 @@ try {
   await size(1366,768)
   await call('Page.navigate',{url:base})
   await until('document.querySelector(".case-row .sync-pending")')
+  await click('#attention')
+  await until('document.querySelector("#attention[aria-pressed=true]") && document.querySelector(".case-row:first-child .sync-pending")')
+  assert.equal(await evaluate('document.querySelector("#attention-count").textContent'),'3')
   await click('#details [data-action=retry]')
   await until('!document.querySelector("#details [data-action=retry]")')
   await until('!document.querySelector(".case-row .sync-pending")')
+  assert.equal(await evaluate('document.querySelector("#attention-count").textContent'),'2')
   assert.equal(optOutTries,2)
   assert.deepEqual(errors,[])
   console.log('Tamil customer chat, operator takeover, release, STOP and opt-out retry passed')

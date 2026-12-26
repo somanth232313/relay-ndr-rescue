@@ -23,7 +23,8 @@
       <div class="spacer"></div>
       <span id="mode"></span>
       <button title="Brand rules" aria-label="Brand rules" id="brand-rules" class="quiet" disabled><span data-icon="settings"></span><span>Brand rules</span></button>
-      <button id="new-case" class="accent" hidden><span data-icon="plus"></span>New case</button>
+      <button id="new-case" class="quiet" aria-label="New case" hidden><span data-icon="plus"></span><span>New<span class="wide"> case</span></span></button>
+      <button id="drill" class="accent" title="Open a fresh case and test a lost courier response" hidden><span data-icon="play"></span><span><span class="wide">Try </span>lost-response demo</span></button>
       <button id="sync" class="accent" hidden><span data-icon="refresh"></span>Sync now</button>
     </div>
   </header>
@@ -45,6 +46,9 @@
             <button id="filter" class="square" aria-label="Filter by reason, status or brand" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span></button>
           </div>
           <div id="shortcuts" class="line" role="group" aria-label="Quick filters"></div>
+          <button id="attention" data-filter="attention" aria-pressed="false" title="Show handoffs and unconfirmed updates across all brands">
+            <span data-icon="alert"></span>Needs attention<span class="spacer"></span><strong id="attention-count"></strong>
+          </button>
           <div id="filters" hidden>
             <label>Status <select id="status"></select></label>
             <label>Reason <select id="reason"></select></label>
@@ -57,6 +61,7 @@
       </aside>
       <section id="thread" aria-label="Conversation">
         <div id="thread-head" class="line"></div>
+        <div id="case-note" role="status" hidden></div>
         <div id="messages" role="log" aria-live="polite" aria-label="Messages" class="scroll"></div>
         <form id="composer" hidden>
           <div id="compose-tools" class="line"></div>

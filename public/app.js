@@ -41,6 +41,8 @@ const outcomes = {
   rto: 'Return to origin', opt_out: 'Opt out', close_politely: 'Ended', handoff: 'Human review'
 };
 const paths = {
+  play: 'M6 4.5v15L19 12z',
+  alert: 'M12 3a2 2 0 0 1 1.75 1L22 18a2 2 0 0 1-1.75 3H3.75A2 2 0 0 1 2 18L10.25 4A2 2 0 0 1 12 3Zm0 6v4m0 4v.1',
   plus: 'M12 5v14M5 12h14',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6',
   filter: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h8m4 0h4M13 4v4m-6 2v4m5 2v4',
@@ -85,6 +87,11 @@ const time = at => indianTime.format(new Date(at));
 const number = n => (n ?? 0).toLocaleString('en-IN', {maximumFractionDigits: 1});
 const duration = n => n == null ? '—' : n < 1 ? '<1m' : n < 60 ? Math.round(n) + 'm' :
   Math.floor(n / 60) + 'h ' + Math.floor(n % 60) + 'm';
+function attemptAge(item) {
+  const elapsed = Date.now() - Date.parse(item.attemptedAt);
+  if (!(elapsed >= 0)) return '';
+  return elapsed < 86400000 ? duration(Math.floor(elapsed / 60000)) : Math.floor(elapsed / 86400000) + 'd';
+}
 const titleCase = s => s?.replaceAll('_', ' ').replace(/^./, x => x.toUpperCase()) || '';
 const chip = (status, labels = statuses) => `<span class="status ${esc(status)}">${esc(labels[status] || status)}</span>`;
 const options = (labels, selected) => Object.entries(labels).map(([k, v]) =>
@@ -126,6 +133,7 @@ function renderQueue() {
   const {mode, items, total, brands, metrics: m, sync} = list;
   $('mode').textContent = mode === 'demo' ? 'Demo workspace' : 'TMS sandbox';
   $('new-case').hidden = mode !== 'demo';
+  $('drill').hidden = mode !== 'demo';
   $('sync').hidden = mode === 'demo';
   const live = $('live');
   const trouble = Boolean(sync?.error);
@@ -142,25 +150,33 @@ function renderQueue() {
   replace($('metrics'), metrics.map(([i, color, label, value, tip]) =>
     `<div class="metric" title="${esc(tip)}"><div class="metric-mark ${color}">${icon(i, 22)}</div><div><span>${label}</span><strong>${esc(value)}</strong><small>${esc(tip)}</small></div></div>`).join(''));
   const status = $('status').value;
-  replace($('shortcuts'), [['', 'All'], ['waiting', 'Waiting'], ['human', 'Human'], ['resolved', 'Resolved']].map(([key, label]) =>
+  $('attention').setAttribute('aria-pressed', String(status === 'attention'));
+  $('attention-count').textContent = number(m.attention);
+  const shortcuts = $('shortcuts');
+  const focusedFilter = shortcuts.contains(document.activeElement) ? document.activeElement.dataset.filter : undefined;
+  const buttons = [['', 'All'], ['waiting', 'Waiting'], ['human', 'Human'], ['resolved', 'Resolved']];
+  const filtersChanged = replace(shortcuts, buttons.map(([key, label]) =>
     `<button data-filter="${key}" aria-pressed="${status === key}">${label}${key === 'human' && m.human ? ' <b>' + number(m.human) + '</b>' : ''}</button>`).join(''));
+  if (filtersChanged && focusedFilter !== undefined) shortcuts.querySelector(`[data-filter="${focusedFilter}"]`)?.focus({preventScroll:true});
   const brand = $('brand');
   if (brand.options.length !== brands.length + 1 || brands.some((b, i) => brand.options[i + 1].value !== b)) {
     brand.innerHTML = options({'':'All brands', ...byName(brands)}, brand.value);
   }
-  $('filter').classList.toggle('selected', Boolean(brand.value || $('reason').value || status && !['human', 'waiting', 'resolved'].includes(status)));
+  $('filter').classList.toggle('selected', Boolean(brand.value || $('reason').value || status && !['human', 'waiting', 'resolved', 'attention'].includes(status)));
   const rows = items.map(item => {
-    const stamp = day(item.updatedAt) === day(Date.now()) ? time(item.updatedAt) : day(item.updatedAt);
-    const optOutPending = item.status === 'opted_out' && item.retryable;
+    const age = item.attention && attemptAge(item);
+    const stamp = age ? age + ' since attempt' : day(item.updatedAt) === day(Date.now()) ? time(item.updatedAt) : day(item.updatedAt);
+    const preview = item.attention || item.lastMessage || reasons[item.reason] || item.reason;
+    const warning = !item.attention ? '' : item.status === 'human' ? 'handoff' : 'sync-pending';
     return `<button class="case-row" data-id="${esc(item.id)}" aria-current="${active === item.id}">
-      <span class="row-top">${avatar(item.brand)}<strong class="truncate">${esc(item.brand)}</strong><time>${stamp}</time></span>
+      <span class="row-top">${avatar(item.brand)}<strong class="truncate">${esc(item.brand)}</strong><time>${esc(stamp)}</time></span>
       <span class="row-mid"><span class="awbid truncate">${esc(item.awb)}</span>${chip(item.status)}</span>
-      ${optOutPending ? '<span class="row-preview sync-pending">Opt-out sync pending · review shipment</span>' :
-        `<span class="row-preview truncate">${esc(item.lastMessage || reasons[item.reason] || item.reason)}</span>`}
+      <span class="row-preview truncate ${warning}">${esc(preview)}</span>
     </button>`;
   });
   const focus = $('rows').contains(document.activeElement) && document.activeElement.dataset.id;
-  if (replace($('rows'), rows.join('') || '<div class="empty">No matching cases.<button class="plain" id="reset">Clear filters</button></div>') && focus) {
+  const empty = status === 'attention' && !m.attention ? 'No cases need attention.' : 'No matching cases.';
+  if (replace($('rows'), rows.join('') || `<div class="empty">${empty}<button class="plain" id="reset">Clear filters</button></div>`) && focus) {
     [...$('rows').children].find(row => row.dataset.id === focus)?.focus({preventScroll: true});
   }
   $('pages').hidden = total <= pageSize;
@@ -190,9 +206,6 @@ function renderDetails(d) {
   const booking = pending || d.acceptedSlot;
   const slot = booking?.date && booking.slot ? day(booking.date) + ' · ' + booking.slot : '';
   const caption = d.status === 'failed' ? 'Unconfirmed update' : pending ? 'Awaiting confirmation' : 'Outcome';
-  const proof = d.simulation?.attempts
-    ? `${d.simulation.attempts} requests · ${d.simulation.effects} new courier record${d.simulation.effects === 1 ? '' : 's'}`
-    : 'The first write response will be lost.';
   const fields = [
     ['Brand', d.brand], ['City', d.city], ['Attempt', d.attempt ? '#' + d.attempt : '—'],
     ['Cash on delivery', d.amount != null ? '₹' + number(d.amount) : '—'], ['Language', languages[d.lang] || d.lang]
@@ -210,7 +223,6 @@ function renderDetails(d) {
       <button class="plain" data-action="copy" title="Copy AWB" aria-label="Copy AWB">${icon('copy', 15)}</button></div>
     <div class="reason">${icon('box', 16)}${esc(reasons[d.reason] || d.reason)}</div>
     <dl>${fields.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
-    ${d.simulation ? `<div class="simulation"><b>Lost response demo</b><br>${esc(proof)}</div>` : ''}
     ${outcome ? `<div class="outcome ${d.status === 'failed' ? 'unconfirmed' : ''}"><small>${caption}</small><b>${esc(outcomes[outcome] || titleCase(outcome))}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}</div>` : ''}
     ${d.status === 'opted_out' && d.retryable ? '<div class="outcome unconfirmed"><b>Opt-out sync pending</b><span>Messages are blocked locally.</span><button data-action="retry">Retry opt-out sync</button></div>' : ''}
     <div class="line timeline-title">${icon('timeline')}<h2>Timeline</h2><small>IST</small></div>
@@ -218,10 +230,38 @@ function renderDetails(d) {
     ${timeline(d.timeline)}`);
 }
 
+// Keep the next action and the local retry result visible even with the mobile drawer closed.
+function renderCaseNote(d) {
+  const note = $('case-note');
+  let content = '';
+  if (d.attention) {
+    const age = attemptAge(d);
+    content = `<div class="review">${icon(d.status === 'human' ? 'headset' : 'alert')}<span><b>${esc(d.attention)}</b>${age ? ' · ' + esc(age) + ' since the failed attempt' : ''}</span></div>`;
+  } else if (d.simulation) {
+    const {attempts, effects} = d.simulation;
+    if (attempts) {
+      const proof = `${attempts} request${attempts === 1 ? '' : 's'} · ${effects} new courier record${effects === 1 ? '' : 's'}`;
+      content = `<div class="simulation">${icon('check')}<span><b>${esc(proof)}</b> <span class="proof-source">Local demo${attempts > 1 ? ' · Same idempotency key' : ''}</span></span></div>`;
+    } else if (d.status === 'waiting') {
+      const step = d.pending ? `Choose “${esc(suggestions(d)[0])}” and send.` : 'Propose a change, then confirm.';
+      content = `<div class="simulation">${icon('refresh')}<span><b>Lost-response demo</b> · ${step} The courier will save the change but drop the first reply.</span></div>`;
+    }
+  }
+  note.hidden = !content;
+  replace(note, content);
+}
+
+// Follow the newest message across keyboard and viewport changes unless the reader scrolled up.
+const log = $('messages');
+let followLatest = true;
+log.onscroll = () => { followLatest = log.scrollHeight - log.scrollTop - log.clientHeight < 60; };
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+  if (followLatest) log.scrollTop = log.scrollHeight;
+}).observe(log);
+
 function renderMessages(d, switched) {
   const copy = copyFor(d);
-  const log = $('messages');
-  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  if (switched) followLatest = true;
   let date;
   const bubbles = d.messages.map(message => {
     const outgoing = message.role === 'customer';
@@ -233,14 +273,14 @@ function renderMessages(d, switched) {
       <b>${label}</b><p dir="auto">${esc(message.text)}</p><time>${time(message.at)}</time>
     </article>`;
   });
-  if (replace(log, bubbles.join('') || '<div class="empty">No messages yet.</div>') && (switched || nearBottom)) log.scrollTop = log.scrollHeight;
+  if (replace(log, bubbles.join('') || '<div class="empty">No messages yet.</div>') && followLatest) log.scrollTop = log.scrollHeight;
 }
 
 function renderThread(d) {
   const switched = (!standalone && active !== d.id) || !current || current.awb !== d.awb;
   if (!standalone) active = d.id;
-  if (switched || d.status !== 'human') role = 'customer';
-  if (!standalone && list.mode === 'sandbox' && d.status === 'human') role = 'human';
+  if (standalone || d.status !== 'human') role = 'customer';
+  else if (switched || current.status !== 'human' || list.mode === 'sandbox') role = 'human';
   current = d;
   if (standalone) {
     $('workspace').setAttribute('lang', d.lang === 'hinglish' ? 'hi-Latn' : d.lang || 'en');
@@ -257,6 +297,7 @@ function renderThread(d) {
       ${human || d.status === 'waiting' || (d.status === 'failed' && d.retryable) ?
         `<button class="primary" data-action="${op}">${icon(human ? 'bot' : op === 'retry' ? 'refresh' : 'headset')}${human ? 'Release' : op === 'retry' ? 'Retry' : 'Take over'}</button>` : chip(d.status)}
       <button class="square plain collapse" data-action="details" aria-label="Shipment details" aria-expanded="${document.body.classList.contains('inspect')}">${icon('info', 20)}</button>`);
+    renderCaseNote(d);
     renderDetails(d);
     if (switched) $('details').scrollTop = 0;
     $('brand-rules').disabled = !d.policy;
@@ -325,6 +366,7 @@ function rememberDraft() {
 function showEmpty() {
   current = active = null;
   $('brand-rules').disabled = true;
+  $('case-note').hidden = true;
   $('composer').hidden = true;
   replace($('thread-head'), '<h2>Conversation</h2>');
   replace($('messages'), '<div class="empty">Select a case from the inbox.</div>');
@@ -395,7 +437,8 @@ async function mutate(action, data = {}) {
   if (busy) return;
   busy = true;
   ++revision;
-  const globalAction = ['new', 'sync'].includes(action);
+  const creating = action === 'new' || action === 'drill';
+  const globalAction = creating || action === 'sync';
   const path = standalone ? detailPath(active) : globalAction ? '/api/ops/' + action : detailPath(active) + '/' + action;
   const sending = ['message', 'reply'].includes(action);
   const draft = draftId();
@@ -408,8 +451,9 @@ async function mutate(action, data = {}) {
     const d = await request(path, data);
     success = true;
     if (sending) drafts.delete(draft);
-    if (action === 'new') {
+    if (creating) {
       resetFilters();
+      document.body.classList.remove('inspect');
       $('rows').scrollTop = 0;
       document.body.classList.add('in-chat');
     }
@@ -417,6 +461,7 @@ async function mutate(action, data = {}) {
     if (action === 'release') role = 'customer';
     if (action !== 'sync') renderThread(d);
     $('sheet').close();
+    if (action === 'drill') $('suggest').querySelector('button')?.focus({preventScroll:true});
     if (action === 'sync') feedback('Sync requested');
     if (action === 'policy') feedback('Brand rules saved');
   } catch (error) {
@@ -436,6 +481,7 @@ async function mutate(action, data = {}) {
 }
 
 function resetFilters() {
+  clearTimeout(filterTimer);
   page = 0;
   ['query', 'brand', 'status', 'reason'].forEach(id => $(id).value = '');
 }
@@ -482,7 +528,7 @@ function changeFilter() {
   refresh({selectFirst: true});
 }
 
-$('status').innerHTML = options({'':'All statuses', ...statuses});
+$('status').innerHTML = options({'':'All statuses', attention:'Needs attention', ...statuses});
 $('reason').innerHTML = options({'':'All reasons', ...reasons});
 $('query').oninput = () => {
   clearTimeout(filterTimer);
@@ -531,6 +577,11 @@ document.addEventListener('click', event => {
     return $('draft').focus();
   }
   if (filter !== undefined) {
+    if (filter === 'attention') {
+      const selected = $('status').value === 'attention';
+      resetFilters();
+      if (selected) return changeFilter();
+    }
     $('status').value = filter;
     return changeFilter();
   }
@@ -545,6 +596,7 @@ document.addEventListener('click', event => {
     case 'stop': return mutate('message', {text: 'STOP'});
     case 'brand-rules': return showModal('policy');
     case 'new-case': return showModal('new');
+    case 'drill': return mutate('drill');
     case 'sync': return mutate('sync');
     case 'filter':
       $('filters').hidden = !$('filters').hidden;

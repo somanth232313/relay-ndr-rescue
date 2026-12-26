@@ -8,9 +8,9 @@ A delivery scan is needed to prove the parcel arrived.
 
 ![Relay demo showing a proposed evening re-attempt, conversation and shipment timeline](docs/desk.png)
 
-**Try the lost-response demo.** Choose **New case**, enable **Simulate a lost
-response**, and start the conversation. Send a suggested delivery slot, then
-confirm. Open shipment details on a small screen. Two requests should create
+**Try the lost-response demo.** Select **Try lost-response demo**.
+Review the proposed slot, choose **Yes, correct** and send it. The banner
+shows the result. Expand shipment details to inspect the timeline. Two requests should create
 one local courier record. The first response is discarded **after** the
 database insert. The retry uses the same key. This exercises the same transport
 code as the grader hooks with a simulated courier.
@@ -35,7 +35,9 @@ No demo action contacts a courier.
    and verify the correction. Type **Yes, correct**. Inspect the timeline.
 2. Create an address case. Try **Flat 7, Lake Road, near SBI ATM, PIN 56003**
    then **560038**. Check the address recap before accepting.
-3. Select another **Waiting** case. Open the customer chat from the thread
+3. Select **Needs attention** to see pending opt-outs first, then uncertain
+   changes, then human conversations. The oldest update leads each group.
+   Clear the filter and select another **Waiting** case. Open the customer chat from the thread
    header. Take over from the desk.
    Send a message in the customer tab, then answer from the desk. Send
    **STOP** in the customer tab and check for a single acknowledgement followed by silence.
