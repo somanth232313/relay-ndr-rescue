@@ -15,7 +15,7 @@ export class Records {
     const iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', this.key, iv)
     cipher.setAAD(Buffer.from(c.id))
-    const body = cipher.update(JSON.stringify(c))
+    const body = cipher.update(Buffer.from(JSON.stringify(c), 'utf8'))
     return Buffer.concat([iv, body, cipher.final(), cipher.getAuthTag()])
   }
 

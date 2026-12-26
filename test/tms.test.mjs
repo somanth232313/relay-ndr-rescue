@@ -270,3 +270,11 @@ test('a stalled response times out, then retries with bounded backoff', async ()
     assert.equal(waits.length,1)
   } finally { clearTimeout(keepAlive) }
 })
+
+test('Worker fetch receives its global receiver, never the client instance',async()=>{
+  const tms=new TMS({key:'binding-fixture',fetchImpl:async function(){
+    if(this!==globalThis)throw new TypeError('Illegal invocation')
+    return Response.json({data:[{awb:'FIXTURE',reason_code:'ADDRESS_ISSUE'}],next_page:null})
+  }})
+  assert.equal((await tms.find('FIXTURE')).awb,'FIXTURE')
+})

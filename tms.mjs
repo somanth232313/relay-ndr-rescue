@@ -143,7 +143,7 @@ export class TMS {
     this.#quota = createHash('sha256').update(key).digest('hex')
     this.#onAttempt = onAttempt
     this.#clock = clock
-    this.#fetch = fetchImpl
+    this.#fetch = fetchImpl.bind(globalThis)
     this.#timeout = timeoutMs
     if (quotas.size >= 128) TMS.prune(clock.now())
   }
