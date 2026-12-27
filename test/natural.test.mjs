@@ -210,3 +210,24 @@ test('declining a return clears the proposal even with a pronoun or parcel name'
     assert.equal((await send(s)).state.pending,undefined)
   }
 })
+
+test('restated absolute and regional date references must still agree at confirmation',async()=>{
+  const {state}=await send('Wednesday morning')
+  for(const confirm of ['Yes, book it for 2027-01-06 morning','Sure, day after tomorrow morning works',
+    'ஆமாம், நாளை மறுநாள் காலையில் கொண்டு வாங்க','हाँ, परसों सुबह भेज दीजिये','👍🏾']) {
+    assert.deepEqual((await send(confirm,state)).action,state.pending,confirm)
+  }
+  for(const different of ['Yes, schedule it for 2027-01-07 morning','I confirm Friday afternoon',
+    'ஆம், நாளை மறுநாள் மாலை அனுப்பவும்','Okay, day after tomorrow morning?','👍🏾 but wait']) {
+    assert.equal((await send(different,state)).action,undefined,different)
+  }
+})
+
+test('a replay of a request without an affirmative lead is not consent',async()=>{
+  for (const text of ['return my parcel','send the payment link','kal subah bhej do',
+    'कल सुबह पहुँचाना','தமிழ், நாளை காலை அனுப்புங்கள்','House 8, near Park, 560091']) {
+    const first=await send(text)
+    assert.ok(first.state.pending,text)
+    assert.equal((await send(text,first.state)).action,undefined,text)
+  }
+})

@@ -30,6 +30,7 @@ jobs:
             node scripts/holdout.mjs "$file"
           done
       - run: node scripts/clarifications.mjs
+      - run: node scripts/consent-matrix.mjs
 
   readiness:
     if: github.repository == 'somanth232313/relay-ndr-rescue' && github.event.repository.private == false

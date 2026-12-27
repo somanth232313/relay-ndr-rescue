@@ -1,59 +1,76 @@
 import {slotEcho} from './schedule.mjs'
 
-// Match complete replies. Do not authorize a new instruction that merely starts with "yes".
+// Whole phrases only. The statistical model has no role in approving a write.
 const confirmation = [
-  /^(?:y(?:es+|ep|eah)?|sure|ok(?:ay)?|correct|i confirm|confirm(?:ed)?|go ahead|do it|that'?s (?:right|correct)|right|sounds good|(?:this|that|it) works(?: for me)?|proceed|👍)$/,
+  /^(?:y(?:es+|ep|up|eah)?|sure|ok(?:ay)?|correct|i (?:agree|confirm)|confirm(?:ed)?|go ahead|do it|that'?s (?:right|correct|fine)|right|sounds good|(?:this|that|it) works(?: for me)?|proceed|👍)$/,
   /^(?:ha+n?(?:ji)?|ji|bilkul|pakka|confirm hai|(?:bilkul )?sahi(?: hai)?|th(?:ee|i)k(?: hai)?|(?:confirm |pakka )?ka?r ?do|karo|kar (?:dijiye|dena)|kijiye)$/,
-  /^(?:हाँ|हां|जी|बिल्कुल|बिलकुल|सही(?: है)?|ठीक(?: है)?|(?:(?:कन्फर्म|पक्का) )?कर (?:दो|दीजिए|दें)|कीजिए|पक्का)$/,
-  /^(?:ஆம்|ஆமா(?:ம்|ங்க)?|சரி(?:ங்க| தான்)?|சரிதான்|சரியாக (?:இருக்கு|உள்ளது)|உறுதி(?: செய்கிறேன்)?|(?:உறுதி )?(?:செய்யுங்க(?:ள்)?|பண்ணுங்க(?:ள்)?)|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/
+  /^(?:हाँ|हां|जी|बिल्कुल|बिलकुल|सही(?: है)?|ठीक(?: है)?|(?:(?:कन्फर्म|पक्का) )?कर (?:दो|दीजिए|दें)|कीजिए|पक्का|पुष्टि करत[ाी] हूँ)$/u,
+  /^(?:ஆம்|ஆமா(?:ம்|ங்க)?|சரி(?:ங்க| தான்)?|சரிதான்|சரியாக (?:இருக்கு|உள்ளது)|ஓகே|உறுதி(?: செய்கிறேன்)?|(?:உறுதி )?(?:செய்யுங்க(?:ள்)?|பண்ணுங்க(?:ள்)?)|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/u
 ]
 export const affirmative = text => confirmation.some(pattern=>pattern.test(text))
-// A repeated instruction can only approve a proposal of the same type.
-// Corrections with new numbers, dates or qualifications must be parsed again.
+
+// Each action has a small grammar of things a customer may repeat after
+// saying yes. Neither a command on its own nor another action qualifies.
 const restatement = {
   reattempt:[
-    /^(?:book (?:it|that slot)|do|(?:send|deliver) (?:it|then))$/,
-    /^(?:usi (?:din|time) (?:bhejo|bhej do)|उसी (?:दिन|समय) भेज(?:ें| दीजिए)|அப்படியே (?:பண்ணுங்க|செய்யுங்கள்))$/u,
-    /^(?:भेजिए|भेज (?:दें|दीजिए)|तय कर (?:दें|दीजिए)|வர(?:ச்)? சொல்லுங்க(?:ள்)?|அனுப்புங்க(?:ள்)?)$/u
+    /^(?:book (?:it|(?:this|that|the) slot)|do|(?:send|deliver) (?:it|then)|(?:this|that|the) (?:delivery )?(?:time|slot) (?:works|is (?:fine|good|correct)))$/,
+    /^(?:(?:usi|isi) (?:din|time)(?: pe| par)? bhej(?:o|na| do| dena)|(?:ye |yahi )?slot book kar(?:o| do| dena))$/,
+    /^(?:(?:(?:उसी|इसी) (?:दिन|समय) )?भेज(?:ें|िए|ना| दें| देना| दीजिए)|तय कर (?:दें|दीजिए))$/u,
+    /^(?:அப்படியே (?:பண்ணுங்க|செய்யுங்கள்)|வர(?:ச்)? சொல்லுங்க(?:ள்)?|(?:அதே நேரத்தில் )?அனுப்ப(?:ுங்க(?:ள்)?|வும்))$/u
   ],
   address_update:[
-    /^(?:(?:save|use|update) (?:it|(?:this|that|the) (?:new |corrected )?address)|(?:this|that|the (?:address|second one)) is correct|(?:this is|that(?:'s| is)) (?:the |my )?(?:correct|right) address)$/,
-    /^(?:(?:yehi|yahi|address) sahi hai|(?:yehi|yahi) hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do)|(?:(?:yehi |yahi |naya )?(?:address|pata) )?(?:update|save) kar(?: do|o| dijiye))$/,
-    /^(?:(?:यही |अब )?पता सही है|(?:यही |यह )?सही पता है|बदल (?:दो|दें|दीजिए)|इसी पते पर भेज (?:दें|दीजिए)|(?:(?:इसे |पता )?(?:सेव|अपडेट) कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दें|लीजिए|दीजिए))$/u,
-    /^(?:(?:இதுதான் )?சரியான (?:முகவரி|அட்ரஸ்)|(?:முகவரி|அட்ரஸ்) சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்கள்|மாற்றுங்க(?:ள்)?)|மாற்றுங்க(?:ள்)?|மாற்றிவிடுங்கள்|(?:(?:இந்த |புதிய )?முகவரியை )?(?:சேமிங்க|சேமிச்சிடுங்க|சேமிக்கவும்))$/u
+    /^(?:save|use|update|change) (?:it|(?:this|that|the|my) (?:new |corrected )?address)$/,
+    /^(?:(?:this|that|the (?:address|second one)) is correct|(?:this is|that(?:'s| is)) (?:the |my )?(?:correct|right) address)$/,
+    /^(?:(?:yehi|yahi|address|pata) sahi hai|(?:yehi|yahi) hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do| dena))$/,
+    /^(?:(?:yehi |yahi |naya )?(?:address|pata) )?(?:update|save) kar(?: do|o| dijiye| dena)$/,
+    /^(?:(?:यही |अब )?पता सही है|(?:यही |यह )?सही पता है|बदल (?:दो|दें|दीजिए)|इसी पते पर भेज(?:िए| दें| दीजिए))$/u,
+    /^(?:(?:इसे |(?:नया |यही )?पता )?(?:सेव|अपडेट) कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दो|दें|लीजिए|दीजिए)$/u,
+    /^(?:(?:இதுதான் )?சரியான (?:முகவரி|அட்ரஸ்)|(?:முகவரி|அட்ரஸ்) சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்க(?:ள்)?|மாற்றுங்க(?:ள்)?))$/u,
+    /^(?:(?:இந்த |புதிய )?முகவரியை )?(?:மாற்றுங்க(?:ள்)?|மாற்றிவிடுங்கள்|சேமிங்க|சேமிச்சிடுங்க|சேமிக்கவும்)$/u
   ],
   prepaid:[
-    /^(?:send|share)(?: me)? (?:it|(?:a |the )?(?:payment |upi )?link)$/,
-    /^(?:(?:(?:payment )?link )?bhej(?:o| do)|(?:(?:पेमेंट |भुगतान का )?लिंक )?भेज (?:दो|दीजिए|दें)|(?:(?:பணம் (?:செலுத்த|கட்ட) )?லிங்க் )?அனுப்ப(?:ுங்க(?:ள்)?|வும்))$/u
+    /^(?:send|share|request)(?: me)? (?:it|(?:a |the )?(?:payment |upi )?link)$/,
+    /^(?:(?:payment |upi )?link )?bhej(?:o| do| dena| dijiye)$/,
+    /^(?:(?:पेमेंट |भुगतान का |यूपीआई )?लिंक )?भेज(?:ो|िए| दो| दीजिए| दें)$/u,
+    /^(?:(?:பணம் (?:செலுத்த|கட்ட) )?(?:லிங்க்|லிங்கை|இணைப்பு|இணைப்பை) )?அனுப்ப(?:ுங்க(?:ள்)?|வும்)$/u
   ],
   rto:[
-    /^(?:(?:return|cancel) (?:it|the (?:parcel|order))(?: to (?:the )?sender)?|send it back|(?:i )?confirm (?:the )?(?:return|cancellation))$/,
-    /^(?:(?:return|cancel)(?: confirm)? kar(?: do|o)|wapas bhej do)$/,
-    /^(?:(?:इसे )?(?:लौटा|वापस (?:भेज|कर)) (?:दो|दीजिए|दें)|वापस भेजो|वापसी (?:पक्की )?कर (?:दें|दीजिए)|वापस भेजने की पुष्टि करत[ाी] हूँ)$/u,
-    /^(?:திருப்பி அனுப்ப(?:ுங்க(?:ள்)?|வும்)?|ரிட்டர்ன் பண்ண(?:ிடு|ு)ங்க(?:ள்)?)$/u
+    /^(?:return|cancel) (?:it|(?:my|this|the) (?:parcel|package|order))(?: to (?:the )?(?:sender|seller))?$/,
+    /^(?:send it back(?: to (?:the )?(?:sender|seller))?|(?:i )?confirm (?:the )?(?:return|cancellation))$/,
+    /^(?:(?:order |parcel )?(?:return|cancel)(?: confirm)? kar(?: do|o| dena)|wapas (?:bhej|kar) (?:do|dena))$/,
+    /^(?:(?:इसे |सामान |पार्सल |ऑर्डर )?(?:लौटा|वापस (?:भेज|कर)|रद्द कर) (?:दो|दीजिए|दें)|वापस भेजो|वापसी (?:पक्की )?कर (?:दें|दीजिए)|वापस भेजने की पुष्टि करत[ाी] हूँ)$/u,
+    /^(?:பார்சலை |ஆர்டரை )?(?:திருப்பி அனுப்ப(?:ுங்க(?:ள்)?|வும்)?|(?:ரிட்டர்ன்|ரத்து) (?:பண்ண(?:ிடு|ு)ங்க(?:ள்)?|செய்யுங்க(?:ள்)?))$/u
   ]
 }
 
+// These predicates require an exact reference to the proposed day and slot.
+const afterSlot=/^(?:fine|good|perfect|works(?: for me)?|bhej(?:na| do|o| dena)|की पुष्टि करत[ाी] हूँ|पहुँचा (?:देना|दीजिए)|கொண்டு (?:வாங்க|வாருங்கள்))$/u
+const politeLead=/^(?:please|pls|plz|kindly|कृपया|தயவு செய்து) /u
+const politeEnd=/ (?:please|pls|plz|thanks|thank you|shukriya|dhanyavad|धन्यवाद|शुक्रिया|நன்றி)$/u
+
 export function agrees(words,pending,base) {
-  if(words.length>80) return false
-  const reply=words.replace(/^please | please$| thanks$| thank you$/g,'').trim()
+  if (!words || words.length>100 || /[?❓❔]/u.test(words)) return false
+  const reply=words.replace(politeLead,'').replace(politeEnd,'')
     .replace(/^(?:जी (?:हाँ|हां)|(?:हाँ|हां) जी)(?= |$)/u,'हाँ')
-    .replace(/^(?:haa?n ji|ji haa?n)(?= |$)/,'haan')
+    .replace(/^(?:ha+n ji|ji ha+n)(?= |$)/,'haan')
+    .replace(/\bkardo\b/g,'kar do').replace(/दीजिये/gu,'दीजिए')
+    .replace(/👍[\u{1F3FB}-\u{1F3FF}\uFE0F]/gu,'👍')
   const type=pending?.type
   if(affirmative(reply) || (type==='reattempt' && reply==='book it')) return true
   const parts=reply.split(' ')
   const clause=s=>affirmative(s)||restatement[type]?.some(pattern=>pattern.test(s))
-  // Require an affirmative lead. One or two additional phrases may follow.
+  // Consume the whole answer. An unmatched word, new number, condition or
+  // disputed detail returns control to the ordinary correction path.
   for (let i=1;i<parts.length;i++) {
     if(!affirmative(parts.slice(0,i).join(' '))) continue
-    const tail=parts.slice(i).join(' ').replace(/^please /,'')
+    const tail=parts.slice(i).join(' ').replace(politeLead,'')
     const echo=type==='reattempt' ? slotEcho(tail,pending,base) : undefined
-    if(echo==='') return true
+    if(echo==='' || (echo && afterSlot.test(echo))) return true
     const rest=echo??tail
-    if(clause(rest) || (echo && /^की पुष्टि करत[ाी] हूँ$/u.test(rest))) return true
+    if(clause(rest)) return true
     const more=rest.split(' ')
     for(let j=1;j<more.length;j++) {
-      if(clause(more.slice(0,j).join(' ')) && clause(more.slice(j).join(' ').replace(/^please /,''))) return true
+      if(clause(more.slice(0,j).join(' ')) && clause(more.slice(j).join(' ').replace(politeLead,''))) return true
     }
   }
   return false

@@ -83,13 +83,16 @@ export function requestedSlot(s) {
 // Only consume a repeated day and slot if both still match in India.
 // Leftover words have to form complete approved phrases for the same action.
 export function slotEcho(text,pending,base) {
-  const [date,...rest]=text.replace(/^(?:go ahead with|book|confirm|for|on) /,'').split(' ')
+  const reference = text.replace(/^(?:go ahead with|(?:book|schedule)(?: it)?(?: for)?|confirm|for|on) /,'')
+  const compound=reference.match(/^(?:day after (?:tomorrow|tmrw)|நாளை மறுநாள்|naalai marunaal) /u)
+  const date=compound?.[0].trim()??reference.split(' ',1)[0]
   const exact=re=>date.match(re)?.[0]===date
-  if (!weekdayNames.some(exact) && !/^(?:திங்கள்|செவ்வாய்|புதன்|வியாழ|வெள்ளி|சனி)க்கிழமை$/u.test(date) &&
-      !/^(?:today|tomorrow|aaj|kal|parso|आज|कल|परसों|இன்று|இன்னைக்கு|நாளை|நாளைக்கு)$/.test(date)) return
+  if (!compound && !weekdayNames.some(exact) &&
+      !/^(?:திங்கள்|செவ்வாய்|புதன்|வியாழ|வெள்ளி|சனி)க்கிழமை$/u.test(date) &&
+      !/^(?:\d{4}-\d\d?-\d\d?|today|tomorrow|tmrw|aaj|kal|parso+n?|आज|कल|परसों|இன்று|இன்னைக்கு|நாளை|நாளைக்கு)$/u.test(date)) return
   if (requestedDate(date,base)!==pending.date) return
-  if (/^(?:की|को)$/.test(rest[0])) rest.shift()
-  const slot=rest.shift()?.replace(/யே$/u,'')
+  const rest=reference.slice(date.length).trim().replace(/^(?:की |को |in the )/u,'').split(' ')
+  const slot=rest.shift()?.replace(/(?:யே|யில்)$/u,'')
   if (!slotNames.some(([re,k])=>k===pending.slot && slot && slot.match(re)?.[0]===slot)) return
   return rest.join(' ').replace(/^(?:is |ही |hi |के लिए )/,'')
 }
