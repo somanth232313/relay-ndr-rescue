@@ -4,7 +4,7 @@ import {affirmative} from './consent.mjs'
 const clean = value => value.replace(/^[,;:\s.।-]+|[,;:\s.।-]+$/gu, '')
 const label = /(?:\bpin(?:\s*code)?\b|\bpostal code\b|\bzip(?: code)?\b|पिन(?:\s*कोड)?|பின்\s*கோடு|அஞ்சல் குறியீடு)\s*[:=-]?\s*(?:is\s+)?(\d{3}\s?\d{3}|\d+)(?!\d)/iu
 const plainPin = /(?<!\d)(\d{3}\s?\d{3}|\d{5,})(?!\d)/u
-const landmarkStart = /(?:\b(?:near(?:by)?|opposite|opp|next to|beside|in front of|behind|(?:the )?landmark)\b|लैंडमार्क|पास में|पहचान के लिए|पास की पहचान|அடையாளம்|லேண்ட்மார்க்|பக்கத்துல|அருகே)\s*[:.=-]?\s*(?:(?:is|to|hai|है)\s+)?(.+)$/iu
+const landmarkStart = /(?:\b(?:near(?:by)?|opposite|opp|next to|beside|in front of|behind|(?:the )?landmark)\b|लैंडमार्क|पास में|पहचान(?: के लिए)?|पास की पहचान|அடையாளம்|லேண்ட்மார்க்|பக்கத்துல|அருகே)\s*[:.=-]?\s*(?:(?:is|to|hai|है)\s+)?(.+)$/iu
 const landmarkEnd = /(?:^|[,;])\s*([^,;]+?)\s+(?:ke paa?ss?|ke saa?mne|ke bagal (?:me|mein)|के पास|के नज़दीक|के सामने|के बगल में|அருகில்|எதிரில்|பக்கத்தில்|பக்கத்துல)$/iu
 export const hasNumber = value => /\d/.test(value)
 const isAddress = value => /\b(?:address|landmark|pin|pincode|flat|plot|house|apartment|pin code)\b|पता|पिनकोड|मकान|முகவரி|அட்ரஸ்|பின்கோடு/i.test(value)
@@ -35,6 +35,34 @@ function streetOnly(text,city) {
   return text
 }
 
+// Parse the beginning of the street field only. A request or label before a
+// numbered unit can be discarded. Keep "Block B", "St. Anne's" and unit names.
+function streetValue(body) {
+  const prefix=body.match(/^[^\d]{1,160}?(?=(?:(?:flat|house|plot|unit|apartment|मकान|फ्लैट|फ़्लैट|வீட்டு|வீடு|பிளாட்)\s+(?:no\.? )?)?\d)/iu)?.[0]
+  if(prefix) {
+    const intro=/\b(?:address|pata|delivery)\b|पता|मकान|घर का नंबर|முகவரி|அட்ரஸ்/iu.test(prefix)
+    const request=/\b(?:update|change|new|naya|sahi|correct|wrong|fix|old|modify|please|pls)\b|पता|लिख|बदल|सही|மாத்த|திருத்த|புதிய|புது|சரி|தவறு/iu.test(prefix)
+    const boundary=/[.,।?:]\s*$|(?:^|[.।?]\s*)(?:it'?s|it is|(?:new |correct |delivery )?address|(?:सही |नया )?पता(?: है)?|(?:புதிய |புது |சரியான )?முகவரி|அட்ரஸ்)\s+$/iu.test(prefix)
+    const unit=/\b(?:no|st|flat|apt|house|plot|nr|dr|blk|unit|block)\.?\s*$/iu.test(prefix)
+    if (intro && !unit && ((boundary && request) || /[.।?]\s*(?:address|it'?s|it is)\s+$/iu.test(prefix))) {
+      body=body.slice(prefix.length)
+    }
+  }
+  return clean(body
+    .replace(/^(?:(?:pls|plz|please|kindly) )?(?:use|save) (?:(?:this|the|my) )?(?:new |correct )?address[ ,:-]+/iu,'')
+    .replace(/^(?:कृपया )?(?:मेरा |मेरे घर का |डिलीवरी का )?(?:नया |सही )?पता(?: (?:लिख लें|लिखिए|नोट करें|है|बदलकर))?[ ,:।-]+/u,'')
+    .replace(/\s+कर (?:दें|दीजिए|दो)$/u,'')
+    .replace(/^[^\d]+[.।]\s+(?=(?:please |kindly )?(?:change|update|correct|deliver|ship|send)\b)/iu, '')
+    .replace(/^.*[.।?]\s*(?:it['’]s|it is|actually|use|the correct address is)\s+(?=.*\d)/iu, '')
+    .replace(/^(?:(?:please|kindly)\s+)?(?:correct|change|update)\s+(?:it|(?:the |my )?(?:delivery )?address)\s+to\s+/iu,'')
+    .replace(/^(?:please )?(?:address|pata) (?:update|change|correct) kar(?:o| do| dijiye)[,.: -]+(?=\d|flat |house |plot )/iu,'')
+    .replace(/^(?:புது|புதிய|சரியான) முகவரி[ ,:-]+/u,'')
+    .replace(/^[^\d]*(?:naya|sahi|correct) (?:pata|address|wala)(?: hai)?[ ,:-]+(?=\d)/iu,'')
+    .replace(/^[^\d]*?(?:wrong|missing|missing tha|galat hai|गलत है|தவறு)[।.]\s*/iu, '')
+    .replace(/^(?:(?:please|kindly) )?(?:deliver|ship|send)(?: it| (?:the|my) (?:parcel|order))? to /iu,'')
+    .replace(/^(?:sorry[, ]+|no[, ]+)?(?:(?:the |my |full |new |correct |delivery )*address\b|it(?=\s+(?:is|hai)\b|\s*[:=-])|पता|முகவரி|அட்ரஸ்)\s*(?:is\b|hai\b|है)?\s*[:=-]?\s*/iu, ''))
+}
+
 // Address fields may arrive out of order. Never reuse a previously validated PIN
 // when the customer supplies a malformed replacement.
 export function addressFields(raw, last = {}, city) {
@@ -57,11 +85,11 @@ export function addressFields(raw, last = {}, city) {
   }
   const mark = body.match(landmarkStart) ?? body.match(landmarkEnd)
   if (mark) {
-    const landmark=mark[1].split(/[.।]\s+(?=please |can you |कृपया |இதுக்கு |இதை)/iu)[0]
+    const landmark=mark[1].split(/[.।]\s+(?=please |can you |(?:that|this)(?:'s| is) |कृपया |यह |இதுக்கு |இதை|இங்க)/iu)[0]
       .replace(/^இருக்கிற\s+/u,'').replace(/(?:தான்)?\s+அடையாளம்$/u,'')
     fields.landmark = clean(landmark)
       .replace(/^(?:near|opposite|next to|beside|behind|in front of)\s+/i,'')
-      .replace(/^the\s+/i,'').replace(/\s+(?:है|हैं|இருக்கு|உள்ளது|hai)$/iu,'')
+      .replace(/^the\s+/i,'').replace(/\s+(?:है|हैं|இருக்கு(?:ம்)?|உள்ளது|hai)$/iu,'')
     body = streetOnly(clean(body.slice(0, mark.index)),city)
     if (body===null) return {cityConflict:true}
   }
@@ -78,23 +106,7 @@ export function addressFields(raw, last = {}, city) {
   const unit = /(?:^|[.।:]\s*)(?=(?:flat|house|plot|unit|apartment|मकान|फ्लैट|फ़्लैट|வீட்டு|வீடு|பிளாட்)\s+[^,।]{0,18}\d)/iu
   const start=body.match(unit)
   if (start) body=body.slice(start.index+start[0].length)
-  // A preamble ending before the first numbered address is not a street.
-  // Never trim "House No. 4" or "St. Mary's Lane, 4" at an abbreviation.
-  body=body.replace(/^[^\d]*?(?:[.।]\s+)(?=(?:please |kindly |(?:correct|change|update) |new address|सही पता|नया पता|புதிய முகவரி|\d))/iu,
-    prefix=>/address|delivery|wrong|label|पता|முகவரி|அட்ரஸ்|தவறு/iu.test(prefix) &&
-      !/\b(?:no|st|flat|apt|plot|nr|dr|blk)\.\s*$/i.test(prefix)?'':prefix)
-  body = clean(body
-    .replace(/^(?:(?:pls|plz|please|kindly) )?(?:use|save) (?:(?:this|the|my) )?(?:new |correct )?address[ ,:-]+/iu,'')
-    .replace(/^(?:मेरा |मेरे घर का )?(?:नया |सही )?पता(?: (?:लिख लें|लिखिए|नोट करें|है))?[ ,:।-]+/u,'')
-    .replace(/^[^\d]+[.।]\s+(?=(?:please |kindly )?(?:change|update|correct|deliver|ship|send)\b)/iu, '')
-    .replace(/^.*[.।]\s*(?:it['’]s|it is|actually|use|the correct address is)\s+/iu, '')
-    .replace(/^(?:(?:please|kindly)\s+)?(?:correct|change|update)\s+(?:it|(?:the |my )?(?:delivery )?address)\s+to\s+/iu,'')
-    .replace(/^(?:please )?(?:address|pata) (?:update|change|correct) kar(?:o| do| dijiye)[,.: -]+(?=\d|flat |house |plot )/iu,'')
-    .replace(/^(?:புது|புதிய|சரியான) முகவரி[ ,:-]+/u,'')
-    .replace(/^[^\d]*(?:naya|sahi|correct) (?:pata|address|wala)(?: hai)?[ ,:-]+(?=\d)/iu,'')
-    .replace(/^.*?(?:wrong|missing|missing tha|galat hai|गलत है|தவறு)[।.]\s*/iu, '')
-    .replace(/^(?:(?:please|kindly) )?(?:deliver|ship|send)(?: it| (?:the|my) (?:parcel|order))? to /iu,'')
-    .replace(/^(?:sorry[, ]+|no[, ]+)?(?:(?:the |my |full |new |correct |delivery )*address\b|it(?=\s+(?:is|hai)\b|\s*[:=-])|पता|முகவரி|அட்ரஸ்)\s*(?:is\b|hai\b|है)?\s*[:=-]?\s*/iu, ''))
+  body=streetValue(body)
   if (hasNumber(body) && !/^\d{4,}$/.test(body)) fields.line1 = body
   else if (last.line1 && !last.landmark && !pin && !mark && body.length >= 2 &&
     !isAddress(body) && !affirmative(body.toLowerCase().split(/[\s,.!।?:]/u,1)[0])) fields.landmark = body

@@ -53,3 +53,19 @@ test('a new landmark or postal PIN requires its own recap and explicit approval'
   assert.deepEqual((await send('yes',c.state)).action,{type:'address_update',
     line1:'Flat 1, Park View',landmark:'Town Hall',pincode:'560022'})
 })
+
+test('separate conversational instructions without removing unit designators or street abbreviations',async()=>{
+  for(const [input,line1,landmark] of [
+    ["Please fix the address. It's Flat No. 8, St. Anne's Road. Landmark is Blue Gym. That's the new location", "Flat No. 8, St. Anne's Road",'Blue Gym'],
+    ['naya address hai 👇\n45 Maple Street\nOld Post Office ke paas','45 Maple Street','Old Post Office'],
+    ['कृपया पता बदलकर 27 नदी मार्ग कर दें। पास में नीली दुकान है।','27 नदी मार्ग','नीली दुकान'],
+    ['घर का नंबर छूट गया था, नया पता\n18 सरिता मार्ग\nपहचान नीलम भवन','18 सरिता मार्ग','नीलम भवन'],
+    ['முகவரியை திருத்தவும்\n14 பூ தெரு\nபக்கத்துல நூலகம் இருக்கும். இங்க அனுப்பவும்','14 பூ தெரு','நூலகம்'],
+    ['Block C, House No. 11, Delhi Road, near Pine Park','Block C, House No. 11, Delhi Road','Pine Park']
+  ]) {
+    const first=await send(input+'\n560001')
+    const expected={type:'address_update',line1,landmark,pincode:'560001'}
+    assert.deepEqual(first.state.pending,expected,input)
+    assert.deepEqual((await send('Yes',first.state)).action,expected)
+  }
+})

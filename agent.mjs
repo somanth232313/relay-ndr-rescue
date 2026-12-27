@@ -116,7 +116,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   }
   if (abuse.test(s) || /முட்டாள|மடையன/.test(s)) return outcome('close_politely')
   // In Hindi a missed call and a price concession can both contain “छूट”.
-  const pricing=s.replace(/(?:कॉल|फोन|फ़ोन) छूट (?:गई|गया|गयी|गया था)/gu,'')
+  const pricing=s.replace(/(?:कॉल|फोन|फ़ोन|नंबर|नम्बर|पता|नाम) छूट (?:गई|गया|गयी|गया था)/gu,'')
   if (promotion.test(pricing) || /\b(?:waive (?:the )?(?:shipping|delivery)|delivery free|free mein)\b|पैस[ेा].{0,16}वापस|शुल्क माफ/.test(s)) return outcome('no_promise')
   if (wrongRecipient(s)) return handoff('Verify recipient')
   if (requestsCall(s)) return handoff('Callback requested',copy.callback)
