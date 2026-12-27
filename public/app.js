@@ -287,6 +287,8 @@ function renderDetails(d) {
     ${timeline(d.timeline)}`);
 }
 
+const morningCorrection = 'No, morning instead';
+
 // Keep the next action and the local retry result visible even with the mobile drawer closed.
 function renderCaseNote(d) {
   const note = $('case-note');
@@ -300,8 +302,14 @@ function renderCaseNote(d) {
       const proof = `${attempts} request${attempts === 1 ? '' : 's'} · ${effects} new courier record${effects === 1 ? '' : 's'}`;
       content = `<div class="simulation">${icon('check')}<span><b>${esc(proof)}</b> <span class="proof-source">Local demo${attempts > 1 ? ' · Same idempotency key' : ''}</span></span>${reviewButton(d)}</div>`;
     } else if (d.status === 'waiting') {
-      const step = d.pending ? `Choose “${esc(suggestions(d)[0])}” and send.` : 'Propose a change, then confirm.';
-      content = `<div class="simulation">${icon('refresh')}<span><b>Lost-response demo</b> · ${step} The courier will save the change but drop the first reply.</span></div>`;
+      let step = 'Propose a change, then confirm.';
+      if (d.pending) {
+        const choices = suggestions(d);
+        step = choices.includes(morningCorrection)
+          ? `Try sending “${morningCorrection}” to revise the slot.`
+          : `Check the details, then send “${esc(choices[0])}”.`;
+      }
+      content = `<div class="simulation">${icon('refresh')}<span><b>Lost-response demo</b> · ${step} The courier will save the change but drop its first reply.</span></div>`;
     }
   }
   note.hidden = !content;
@@ -384,7 +392,7 @@ function suggestions(d) {
     if (draft) return [];
     return [...(pay ? [online] : []), ...(days || []), copy.support];
   }
-  if (d.simulation && d.lang === 'en' && d.pending?.slot === 'evening') return [yes, 'No, morning instead', no];
+  if (d.simulation && d.lang === 'en' && d.pending?.slot === 'evening') return [yes, morningCorrection, no];
   if (d.pending) return [yes, no].filter(Boolean);
   const sunday = new Date(Date.now() + 330 * 60000 + 86400000).getUTCDay() === 0;
   const slot = sunday ? later : tomorrow;
