@@ -283,3 +283,33 @@ test('inspect the exact alphanumeric unit and leave a trailing save request out 
     assert.deepEqual(state.pending,{type:'address_update',line1:'D12, Blue Road',landmark:'Red Hall',pincode:'560001'},s)
   }
 })
+
+test('colloquial confirmations require a matching proposal and a complete answer',async()=>{
+  const cases=[
+    ['tomorrow afternoon',['Haan, yehi slot book kar do','ஆமாங்க, அந்த நேரம் சரிதான்','ஆமா, கண்டிப்பா வாங்க']],
+    ['return to sender',['Ji haan, wapas bhejiye','haan wapas bhej do']],
+    ['Flat 12, Hill Lane, near Green Gym, 560022',['Haan, isi address par bhejo','हाँ, यही पता है','ஆமா, மாத்திடுங்க']]
+  ]
+  const drafts=await Promise.all(cases.map(async ([ask])=>(await send(ask)).state))
+  for(const [i,[,approvals]] of cases.entries()) for(const answer of approvals) {
+    assert.deepEqual((await send(answer,drafts[i])).action,drafts[i].pending,answer)
+    for(const [j,draft] of drafts.entries()) if(i!==j) {
+      assert.ok(!['reattempt','address_update','rto','prepaid'].includes((await send(answer,draft)).action?.type),answer)
+    }
+    for(const extra of ['?', ' अगर हो सके', ' நாளை இல்லை', ' nahi', ' 560022']) {
+      assert.ok(!['reattempt','address_update','rto','prepaid'].includes((await send(answer+extra,drafts[i])).action?.type),answer+extra)
+    }
+  }
+})
+
+test('deferring a decision in Tamil never offers a return or retains the old approval',async()=>{
+  for(const request of ['tomorrow morning','send a payment link','return the parcel']) {
+    const {state}=await send(request)
+    for(const text of ['இல்லை, இப்போ வேண்டாம்.', 'இப்போது வேண்டாம். நான் வீட்டில் இருப்பேனா என்று தெரியவில்லை.']) {
+      const answer=await send(text,state)
+      assert.equal(answer.state.pending,undefined,text)
+      assert.equal(answer.action,undefined,text)
+      assert.equal((await send('ஆமா',answer.state)).action,undefined)
+    }
+  }
+})

@@ -57,3 +57,20 @@ test('a circumstance can explain a correction but cannot silently replace the re
     assert.equal(result.state.pending,undefined,s)
   }
 })
+
+test('a weekday correction can replace a rejected date but not a disputed or undecided one',async()=>{
+  const {state}=await send('tomorrow afternoon')
+  for(const correction of ['Tuesday nahi Wednesday subah', 'मंगलवार नहीं बुधवार सुबह', 'बुधवार सुबह, मंगलवार नहीं']) {
+    const changed=await send(correction,state)
+    assert.equal(changed.action,undefined)
+    assert.deepEqual(changed.state.pending,{type:'reattempt',date:'2028-03-01',slot:'morning'},correction)
+  }
+  for(const s of ['Tuesday nahi morning', 'Tuesday nahi Wednesday nahi', 'Tuesday nahi Tuesday subah', 'Tuesday nahi Wednesday ya Thursday']) {
+    const change=await send(s,state)
+    assert.equal(change.state.pending,undefined,s)
+    assert.equal((await send('haan',change.state)).action,undefined,s)
+  }
+  const next=await send('फ़ोन नहीं उठा पाया था। कल शाम को आइए।')
+  assert.deepEqual(next.state.pending,{type:'reattempt',date:'2028-02-29',slot:'evening'})
+  assert.equal((await send('नहीं आ पाया था। कल या परसों शाम आना')).state.pending,undefined)
+})

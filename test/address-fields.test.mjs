@@ -69,3 +69,32 @@ test('separate conversational instructions without removing unit designators or 
     assert.deepEqual((await send('Yes',first.state)).action,expected)
   }
 })
+
+test('a clearly corrected rejected PIN can complete an address after another serviceability check',async()=>{
+  const {state}=await send('Flat 12, Birch Road, near Elm Club, 400012')
+  assert.equal(state.address.pincode,undefined)
+  for (const text of ['Sorry, wrong PIN. Correct PIN is 560017', 'Oops PIN galat daal diya, 560017 hai', 'पिन गलत था। सही पिन ५६००१७']) {
+    const seen=[]
+    const reply=await send(text,state,async pin=>{seen.push(pin);return true})
+    assert.deepEqual(seen,['560017'],text)
+    assert.deepEqual(reply.state.pending,{type:'address_update',line1:'Flat 12, Birch Road',landmark:'Elm Club',pincode:'560017'})
+    assert.equal(reply.action,undefined)
+  }
+  for(const text of ['PIN galat 560011 or 560012','wrong address, PIN 560011','landmark galat pin 560011','560011 galat','PIN galat, OTP 560011']) {
+    const r=await send(text,state,async()=>assert.fail('unsafe probe'))
+    assert.equal(r.state.pending,undefined,text)
+    assert.equal((await send('yes',r.state)).action,undefined)
+  }
+})
+
+test('Tamil landmark suffixes, short PIN labels and trailing instructions stay out of the street',async()=>{
+  for(const turns of [
+    ['புது அட்ரஸ் 14 ரோஜா தெரு, நீல கடை எதிரில், பின்கோடு 400034. இதுக்கு மாத்துங்க.', 'பின் கோடு 560022'],
+    ['14 ரோஜா தெரு','நீல கடை பக்கத்தில், பின் 560022.']
+  ]) {
+    let state
+    for(const t of turns) state=(await send(t,state)).state
+    assert.deepEqual(state.pending,{type:'address_update',line1:'14 ரோஜா தெரு',landmark:'நீல கடை',pincode:'560022'})
+    assert.deepEqual((await send('ஆமாங்க, இந்த முகவரிக்கே அனுப்புங்க',state)).action,state.pending)
+  }
+})

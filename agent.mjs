@@ -1,7 +1,7 @@
 import { phrases } from './languages.mjs'
 import { predict } from './classifier.mjs'
 import {agrees} from './consent.mjs'
-import {addressFields,hasNumber,hasAddressData} from './address.mjs'
+import {addressFields,hasNumber,hasAddressData,correctsMissingPin} from './address.mjs'
 import {today,validDate,dateChoices,requestedDate,requestedSlot} from './schedule.mjs'
 import {normalize,containsPaymentSecret,isOptOut,requestsCall,wrongRecipient} from './contact.mjs'
 export {containsPaymentSecret,isOptOut}
@@ -38,7 +38,8 @@ function revisedRequest(text,base,declinedAlternative) {
         !requestedDate(lead,base) && !requestedSlot(lead)) text=remaining.join(',').trim()
   }
   text=text.replace(/^(?:ek (?:sec|min|minute)|one moment|wait|actually|sorry|माफ़? कीजिए|रुकिए|अच्छा सुनिए|सुनिए|ஒரு நிமிஷம்|சாரி), +/,'')
-    .replace(/(\b(?:aaj|kal|parso+n?|subah|dopahar|shaam) (?:nahi+n?|nhi)|(?:आज|कल|परसों|सुबह|शाम) नहीं) (?=\p{L})/u,'$1, ')
+    .replace(/([\p{L}\p{M}]+ (?:nahi+n?|nhi|नहीं)) (?=\p{L})/u,(match,phrase)=>
+      requestedDate(phrase,base) || requestedSlot(phrase) ? phrase+', ' : match)
 
   // Discard a separate apology about a mistaken date, never a stated date.
   const lead=text.match(/^([^।.!]+)[।.!]\s+/u)?.[0]
@@ -155,7 +156,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   if (pending && /\b(?:but (?:not now|wait|hold on)|lekin (?:ruko|abhi nahi))\b|लेकिन (?:बाद में|अभी नहीं|रुक)|ஆனால் (?:வேண்டாம்|இப்போது இல்லை)/u.test(s))
     return reply(copy.declined)
   // A customer putting the decision on hold has not refused the parcel.
-  if (pending && /\b(?:hold off|let me think|do nothing|not right now|abhi kuch mat|soch ke)\b|अभी कुछ मत|सोच कर|இப்போதைக்கு|எதுவும் செய்யாத|யோசிச்சு/u.test(s))
+  if (pending && /\b(?:hold off|let me think|do nothing|not right now|abhi kuch mat|soch ke)\b|अभी कुछ मत|सोच कर|இப்போதைக்கு|இப்போ(?:து)? வேண்டாம்|எதுவும் செய்யாத|யோசிச்சு/u.test(s))
     return reply(copy.declined)
   // Rejecting a link is not a request to return the shipment.
   if (pending?.type==='prepaid' && /^வேண்டாம்(?:$|[,.! ])|(?:link|लिंक|லிங்க்).{0,20}(?:nahi|nhi|mat |नहीं|मत |வேண்டாம்|அனுப்பாத)|(?:don'?t|do not|no).{0,20}\blink\b/u.test(s))
@@ -166,7 +167,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   const paymentDenied = payment && /\b(?:no|not|don't|dont|cannot|can't|avoid|unable|nahi|nhi|mat)\s+(?:want |to |do |pay |send |use |switch to )*(?:upi|online|pre[ -]?paid|payment link)|(?:online|upi|prepaid).{0,16}(?:nahi|nhi|mat bhej|नहीं|வேண்டாம்)|(?:ऑनलाइन|प्रीपेड).{0,18}नहीं|ஆன்லை.{0,18}வேண்டாம்/.test(s)
   const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस|लौटा) (?:मत|नहीं)|मत लौटा|(?:ரத்து செய்ய|ரிட்டர்ன் பண்ண|திருப்பி அனுப்ப) வேண்டாம்/.test(s)
   // Separate the reason for missing a past attempt from a new request.
-  const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|(?:nahi|nhi) th[ai]|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|दी थी|दिया था|आया|मिला)|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
+  const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|(?:nahi|nhi) th[ai]|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|दी थी|दिया था|आया|मिला|(?:उठा )?पा(?:या|ई) थ[ाी])|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
     .replace(/\bif possible\b/g,''),base,paymentDenied||returnDenied)
   // “I didn't refuse” can correct the courier's reason and introduce a
   // separate instruction (payment or delivery). It cannot authorize RTO.
@@ -203,7 +204,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   if (looksLikeAddress) {
     if (!allowed('address_update')) return outcome('handoff')
     // Never reuse disputed fields or interpret one half of a PIN choice as a house number.
-    if (previousAddress && dispute.test(s)) return reply(copy.address)
+    if (previousAddress && dispute.test(s) && (previousAddress.pincode || !correctsMissingPin(words))) return reply(copy.address)
     if ((s.match(/\d{3} \d{3}|\d{5,}/g)?.length ?? 0) > 1 || /\d{3} ?\d{3}[a-z]/.test(s)) {
       return reply(copy.pincode)
     }

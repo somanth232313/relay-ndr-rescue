@@ -2,7 +2,7 @@ import {normalize} from './contact.mjs'
 import {affirmative} from './consent.mjs'
 
 const clean = value => value.replace(/^[,;:\s.।-]+|[,;:\s.।-]+$/gu, '')
-const label = /(?:\bpin(?:\s*code)?\b|\bpostal code\b|\bzip(?: code)?\b|पिन(?:\s*कोड)?|பின்\s*கோடு|அஞ்சல் குறியீடு)\s*[:=-]?\s*(?:is\s+)?(\d{3}\s?\d{3}|\d+)(?!\d)/iu
+const label = /(?:\bpin(?:\s*code)?\b|\bpostal code\b|\bzip(?: code)?\b|पिन(?:\s*कोड)?|பின்(?:\s*கோடு)?|அஞ்சல் குறியீடு)\s*[:=-]?\s*(?:is\s+)?(\d{3}\s?\d{3}|\d+)(?!\d)/iu
 const plainPin = /(?<!\d)(\d{3}\s?\d{3}|\d{5,})(?!\d)/u
 const landmarkStart = /(?:\b(?:near(?:by)?|opposite|opp|next to|beside|in front of|behind|(?:the )?landmark)\b|लैंडमार्क|पास में|पहचान(?: के लिए)?|पास की पहचान|அடையாளம்|லேண்ட்மார்க்|பக்கத்துல|அருகே)\s*[:.=-]?\s*(?:(?:is|to|hai|है)\s+)?(.+)$/iu
 const landmarkEnd = /(?:^|[,;])\s*([^,;]+?)\s+(?:ke paa?ss?|ke saa?mne|ke bagal (?:me|mein)|के पास|के नज़दीक|के सामने|के बगल में|அருகில்|எதிரில்|பக்கத்தில்|பக்கத்துல)$/iu
@@ -12,6 +12,14 @@ const isAddress = value => /\b(?:address|landmark|pin|pincode|flat|plot|house|ap
 export function hasAddressData(text) {
   return isAddress(text) || label.test(text) || plainPin.test(text) ||
     landmarkStart.test(text) || landmarkEnd.test(text)
+}
+
+// Only a complete correction of the missing postal field may preserve the
+// other fields after a dispute. The replacement still needs a fresh probe.
+export function correctsMissingPin(words) {
+  return /^(?:oops |sorry )?(?:wrong pin|pin (?:was |is )?wrong) (?:correct (?:pin )?(?:is )?|use )\d{6}$/.test(words) ||
+    /^(?:oops |sorry )?pin galat (?:tha |daal diya |dala )?(?:sahi (?:pin )?)?\d{6} hai$/.test(words) ||
+    /^पिन गलत (?:था |है )?सही पिन \d{6}(?: है)?$/u.test(words)
 }
 
 // The TMS has a separate city field. Recognize the pilot cities only as
@@ -56,7 +64,7 @@ function streetValue(body) {
     .replace(/^.*[.।?]\s*(?:it['’]s|it is|actually|use|the correct address is)\s+(?=.*\d)/iu, '')
     .replace(/^(?:(?:please|kindly)\s+)?(?:correct|change|update)\s+(?:it|(?:the |my )?(?:delivery )?address)\s+to\s+/iu,'')
     .replace(/^(?:please )?(?:address|pata) (?:update|change|correct) kar(?:o| do| dijiye)[,.: -]+(?=\d|flat |house |plot )/iu,'')
-    .replace(/^(?:புது|புதிய|சரியான) முகவரி[ ,:-]+/u,'')
+    .replace(/^(?:புது|புதிய|சரியான) (?:முகவரி|அட்ரஸ்)[ ,:-]+/u,'')
     .replace(/^[^\d]*(?:naya|sahi|correct) (?:pata|address|wala)(?: hai)?[ ,:-]+(?=\d)/iu,'')
     .replace(/^[^\d]*?(?:wrong|missing|missing tha|galat hai|गलत है|தவறு)[।.]\s*/iu, '')
     .replace(/^(?:(?:please|kindly) )?(?:deliver|ship|send)(?: it| (?:the|my) (?:parcel|order))? to /iu,'')
@@ -77,7 +85,7 @@ export function addressFields(raw, last = {}, city) {
   }
   // A separate, complete save command after the final field is not
   // part of a street or landmark. Never drop a second number or a city.
-  body=clean(body.replace(/[.।,;]\s*(?:(?:please |kindly )?(?:save|update|change)(?: (?:it|this|this address|the address|kar(?:o| do| dena| dijiye)))?|(?:इसे )?(?:बदल|सेव कर|दर्ज कर) (?:दो|दें|दीजिए)|மா(?:ற்ற|த்த)(?:ிடு|ு)ங்க(?:ள்)?|மாற்றவும்)$/iu,''))
+  body=clean(body.replace(/[.।,;]\s*(?:(?:please |kindly )?(?:save|update|change)(?: (?:it|this|this address|the address|kar(?:o| do| dena| dijiye)))?|(?:इसे )?(?:बदल|सेव कर|दर्ज कर) (?:दो|दें|दीजिए)|(?:இதுக்கு |இதை )?மா(?:ற்ற|த்த)(?:ிடு|ு)ங்க(?:ள்)?|மாற்றவும்)$/iu,''))
   body=streetOnly(body.replace(/,(?:\s*,)+/g,','),city)
   if (body===null) return {cityConflict:true}
   // Accept a landmark first only at an explicit boundary before a numbered address.

@@ -14,16 +14,16 @@ export const affirmative = text => confirmation.some(pattern=>pattern.test(text)
 const restatement = {
   reattempt:[
     /^(?:book (?:it|(?:this|that|the) slot)|do|(?:send|deliver) (?:it|then)|(?:this|that|the) (?:delivery )?(?:time|slot) (?:works|is (?:fine|good|correct)))$/,
-    /^(?:(?:usi|isi) (?:din|time)(?: pe| par)? bhej(?:o|na| do| dena)|(?:(?:ye |yahi )?slot )?book kar(?:o| do| dena))$/,
+    /^(?:(?:usi|isi) (?:din|time)(?: pe| par)? bhej(?:o|na| do| dena)|(?:(?:ye |y[ae]hi )?slot )?book kar(?:o| do| dena))$/,
     /^(?:(?:(?:उसी|इसी) (?:दिन|समय) )?भेज(?:ें|िए|ना| दें| देना| दीजिए)|(?:तय|पक्की|पक्का) कर (?:दें|दीजिए))$/u,
-    /^(?:(?:அப்படியே|பதிவு) (?:பண்ணுங்க(?:ள்)?|செய்யுங்கள்)|வர(?:ச்)? சொல்லுங்க(?:ள்)?|கொண்டு (?:வாங்க|வாருங்கள்)|(?:அதே நேரத்தில் )?அனுப்ப(?:ுங்க(?:ள்)?|வும்))$/u
+    /^(?:(?:அப்படியே|பதிவு) (?:பண்ணுங்க(?:ள்)?|செய்யுங்கள்)|வர(?:ச்)? சொல்லுங்க(?:ள்)?|(?:கொண்டு|கண்டிப்பா) (?:வாங்க|வாருங்கள்)|(?:அதே நேரத்தில் )?அனுப்ப(?:ுங்க(?:ள்)?|வும்)|(?:அந்த|இந்த) நேரம் சரி(?:தான்)?)$/u
   ],
   address_update:[
     /^(?:save|use|update|change) (?:it|(?:this|that) one|(?:this|that|the|my) (?:new |corrected )?address)$/,
     /^(?:(?:this|that|the (?:address|second one)) is correct|(?:this is|that(?:'s| is)) (?:the |my )?(?:correct|right) address)$/,
-    /^(?:(?:yehi|yahi|address|pata) sahi hai|(?:yehi|yahi) hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do| dena))$/,
+    /^(?:(?:yehi|yahi|address|pata) sahi hai|(?:yehi|yahi) hai|(?:isi|yahi) address (?:pe|par) bhej(?:o|iye|na| do| dena))$/,
     /^(?:(?:yehi |yahi |naya )?(?:address|pata) )?(?:(?:update|save|change) kar(?: do|o| dijiye| dena)|daal (?:do|dena))$/,
-    /^(?:(?:यही |अब )?पता सही है|(?:यही |यह )?सही पता है|बदल (?:दो|दें|दीजिए)|इसी (?:पते )?पर भेज(?:ें|िए| दें| दीजिए))$/u,
+    /^(?:(?:यही |अब )?पता सही है|(?:यही |यह )(?:सही )?पता है|सही पता है|बदल (?:दो|दें|दीजिए)|इसी (?:पते )?पर भेज(?:ें|िए| दें| दीजिए))$/u,
     /^(?:(?:इसे |(?:नया |यही )?पता )?(?:सेव|अपडेट) कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दो|दें|लें|लीजिए|दीजिए)$/u,
     /^(?:(?:இதுதான் )?சரியான (?:முகவரி|அட்ரஸ்)|(?:இந்த|இதே) (?:முகவரி|அட்ரஸ்)தான்|(?:முகவரி|அட்ரஸ்|விவரங்கள்) சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்க(?:ள்)?|மாற்றுங்க(?:ள்)?))$/u,
     /^(?:(?:இந்த |புதிய )?முகவரியை )?(?:மாற்றுங்க(?:ள்)?|மாத்தி?டுங்க(?:ள்)?|மாற்றிவிடுங்கள்|சேமிங்க|சேமிச்சிடுங்க|சேமிக்கவும்)$/u
@@ -37,7 +37,7 @@ const restatement = {
   rto:[
     /^(?:return|cancel) (?:it|(?:my|this|the) (?:parcel|package|order))(?: to (?:the )?(?:sender|seller))?$/,
     /^(?:send it back(?: to (?:the )?(?:sender|seller))?|(?:i )?confirm (?:the )?(?:return|cancellation))$/,
-    /^(?:(?:order |parcel )?(?:return|cancel)(?:(?: confirm)? kar(?: do|o| dena|na hai)| confirm hai)|wapas (?:bhej|kar) (?:do|dena))$/,
+    /^(?:(?:order |parcel )?(?:return|cancel)(?:(?: confirm)? kar(?: do|o| dena|na hai)| confirm hai)|wapas (?:bhej(?:o|iye)|(?:bhej|kar) (?:do|dena|dijiye)))$/,
     /^(?:(?:इसे |सामान |पार्सल |ऑर्डर )?(?:लौटा|वापस (?:भेज|कर)|रद्द कर) (?:दो|दीजिए|दें)|वापस भेजो|वापसी (?:पक्की )?कर (?:दें|दीजिए)|वापस भेजने की पुष्टि करत[ाी] हूँ)$/u,
     /^(?:பார்சலை |ஆர்டரை )?(?:திருப்பி அனுப்ப(?:ுங்க(?:ள்)?|வும்|ுவதை உறுதி செய்கிறேன்)?|(?:ரிட்டர்ன்|ரத்து) (?:பண்ண(?:ிடு|ு)ங்க(?:ள்)?|செய்யுங்க(?:ள்)?))$/u
   ]
