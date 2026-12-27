@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import {respond, notice, isOptOut, containsPaymentSecret} from './agent.mjs'
 import {TMS} from './tms.mjs'
+import {needsReply} from './records.mjs'
 
 const actions = ['reattempt','address_update','prepaid','rto']
 const allowed = (values, choices) => Array.isArray(values) && values.every(x=>choices.includes(x))
@@ -26,8 +27,13 @@ export function requireThat(condition, status=400, message='Invalid request') {
   if (!condition) throw Object.assign(new Error(message),{status,public:true})
 }
 
-function record(c,kind,detail) {
-  c.timeline.push({kind,detail,at:iso(c.updated)})
+function record(c,kind,detail,fields) {
+  c.timeline.push({kind,detail,at:iso(c.updated),...fields})
+}
+function bookingStep(c,kind,label,action) {
+  if (action.type!=='reattempt') return record(c,kind,label+action.type)
+  const {date,slot}=action
+  record(c,kind,label+'reattempt · '+date+' '+slot,{booking:{date,slot},message:c.messages.length})
 }
 function say(c,role,text) {
   c.messages.push({role,text,at:iso(c.updated)})
@@ -48,7 +54,7 @@ function summarize(c) {
   const attemptedAt=Date.parse(e.attempted_at)
   return {id:c.id, awb:e.awb,brand:e.brand,reason:e.reason_code,city:e.address.city,
     attemptedAt:Number.isFinite(attemptedAt) && attemptedAt<=c.created ? iso(attemptedAt):null,attention:attention(c),
-    lang:c.state.lang,status:c.status,action:c.outcome||c.job?.action.type||c.state.pending?.type||null,
+    lang:c.state.lang,status:c.status,needsReply:needsReply(c),action:c.outcome||c.job?.action.type||c.state.pending?.type||null,
     updatedAt:iso(c.updated),createdAt:iso(c.created),lastMessage:c.messages.at(-1)?.text||'',
     attempt:e.attempt_no,amount:e.cod_amount,retryable:!!c.job}
 }
@@ -255,7 +261,8 @@ export class Engine {
         result.messages=[notice(c.state.lang,'handoff')]
         record(c,'handoff','Brand policy requires staff review')
       } else {
-        record(c,stop?'opt_out':'confirmed',stop?'STOP received · contact blocked':'Customer approved '+type)
+        if (stop) record(c,'opt_out','STOP received · contact blocked')
+        else bookingStep(c,'confirmed','Customer approved ',result.action)
         // Commit the immutable command before any attempt. Recovery uses the same ID.
         if(stop) interrupt(c)
         c.job={id:this.store.hash('write',c.scope,c.event.ndr_id,c.event.awb,type),action:result.action,
@@ -273,7 +280,7 @@ export class Engine {
       c.status='human'
       c.handoffReason=result.reason || c.handoffReason || 'Staff review requested'
       record(c,'handoff',c.handoffReason)
-    } else if (c.state.pending) record(c,'proposal','Awaiting confirmation · '+c.state.pending.type)
+    } else if (c.state.pending) bookingStep(c,'proposal','Awaiting confirmation · ',c.state.pending)
     else if(c.state.suggestion) record(c,'dialogue','Local intent hint · '+c.state.suggestion.intent+' · clarification only')
     else record(c,'dialogue',type || 'Collecting details')
     for(const msg of result.messages) say(c,'agent',msg)
@@ -314,7 +321,9 @@ export class Engine {
       }
       if (type==='reattempt') c.acceptedSlot={date:job.action.date,slot:job.action.slot}
       const slot=type==='reattempt'?' · '+job.action.date+' '+job.action.slot:''
-      record(c,'write',type+' accepted · '+receipt.status+slot+' · ref '+job.id.slice(0,10))
+      const ref=job.id.slice(0,10)
+      record(c,'write',type+' accepted · '+receipt.status+slot+' · ref '+ref,
+        type==='reattempt'?{booking:c.acceptedSlot,ref,httpStatus:receipt.status}:undefined)
       if (!stop) {
         c.outcome=type
         c.status='resolved'
@@ -379,11 +388,13 @@ export class Engine {
           c.due=null
           record(c,'handoff','Desk took over · agent paused')
         } else if (verb==='release' && c.status==='human') {
+          requireThat(!needsReply(c),409,'Reply to the customer before releasing this chat.')
           c.status='waiting'
           delete c.handoffReason
           record(c,'release','Agent resumed · waiting for a new customer message')
         } else if (verb==='reply' && c.status==='human') {
-          requireThat(typeof body.text==='string' && body.text.trim() && body.text.length<=1500 && c.messages.length<250)
+          const room=c.messages.length<250 || (c.messages.length===250 && needsReply(c))
+          requireThat(typeof body.text==='string' && body.text.trim() && body.text.length<=1500 && room)
           requireThat(!restrictedReply(body.text),
             400,'Pricing, refunds, links and phone numbers are restricted.')
           say(c,'human',body.text.trim())

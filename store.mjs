@@ -30,18 +30,19 @@ export class Store extends Records {
       this.close()
       throw new Error('Wrong data encryption key')
     }
-    // Backfill from sealed transcripts once for databases created by the first pilot.
+    // Recompute the queue once when the ranking changes, including on an old pilot DB.
     const columns=this.db.prepare('PRAGMA table_info(cases)').all().map(x=>x.name)
-    if (!columns.includes('priority')) {
+    if (!columns.includes('priority') || !this.db.prepare("SELECT 1 FROM meta WHERE k='queue-v2'").get()) {
       this.transaction(()=>{
         if(!columns.includes('contacted'))
           this.db.exec('ALTER TABLE cases ADD COLUMN contacted INTEGER; ALTER TABLE cases ADD COLUMN delay INTEGER')
-        this.db.exec('ALTER TABLE cases ADD COLUMN priority INTEGER')
+        if(!columns.includes('priority')) this.db.exec('ALTER TABLE cases ADD COLUMN priority INTEGER')
         const update=this.db.prepare('UPDATE cases SET contacted=?,delay=?,priority=? WHERE id=?')
         for(const row of this.db.prepare('SELECT id,payload FROM cases').all()) {
           const c=this.open(row)
           update.run(Number(c.opening.length>0),this.delay(c),priority(c),c.id)
         }
+        this.db.exec("INSERT OR REPLACE INTO meta VALUES ('queue-v2','1')")
       })
     }
     this.saveCase = this.db.prepare(`INSERT INTO cases (id,scope,ndr,awb,contact,status,brand,reason,city,

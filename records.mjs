@@ -1,9 +1,21 @@
 import {Buffer} from 'node:buffer'
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
 
-// A locally blocked contact can still need an opt-out receipt from the TMS.
-export const priority = c => c.job?.action.type==='opt_out' ? 3 :
-  c.job || c.interrupted ? 2 : c.status==='human' ? 1 : 0
+// An automated transfer acknowledgement is not an operator's answer.
+export function needsReply(c) {
+  if (c.status!=='human') return false
+  const last=c.messages.at(-1)?.role
+  return last==='customer' || (last==='agent' && !!c.replied && c.handoffReason!=='Operator took over')
+}
+
+// Keep unsynced opt-outs and uncertain writes ahead of ordinary desk work.
+export function priority(c) {
+  if (c.job?.action.type==='opt_out') return 5
+  if (c.job || c.interrupted) return 4
+  if (c.status!=='human') return 0
+  if (needsReply(c)) return 3
+  return c.messages.at(-1)?.role==='human' ? 1 : 2
+}
 
 export class Records {
   constructor(key) {this.key=key}

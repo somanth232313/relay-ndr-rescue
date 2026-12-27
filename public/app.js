@@ -201,6 +201,45 @@ function timeline(events) {
   </li>`).join('') + '</ol>';
 }
 
+function reviewButton(d) {
+  return d.acceptedSlot && d.timeline.some(e => e.kind === 'write' && e.booking && e.ref)
+    ? '<button type="button" data-action="review">Review booking</button>' : '';
+}
+
+function showBooking(d) {
+  ++revision;
+  clearTimeout(filterTimer);
+  const end = d.timeline.findLastIndex(e => e.kind === 'write' && e.booking && e.ref);
+  const steps = d.timeline.slice(0, end + 1);
+  const receipt = steps.at(-1);
+  const confirmation = steps.findLastIndex(e => e.kind === 'confirmed' && e.booking);
+  const requests = steps.slice(confirmation + 1).filter(e => e.kind === 'transport').length;
+  const demo = list.mode === 'demo';
+  let previous;
+  const events = steps.filter(e => e.booking).map(e => {
+    const slot = day(e.booking.date) + ' · ' + e.booking.slot;
+    if (e.kind === 'proposal' && previous === slot) return '';
+    const label = e.kind === 'write' ? 'Courier accepted' : e.kind === 'confirmed' ? 'Customer confirmed' :
+      previous ? 'Revised proposal' : 'Original proposal';
+    previous = slot;
+    const jump = e.message ? ` · <button type="button" class="plain" data-message="${esc(e.message)}">Message #${esc(e.message)} ${icon('right', 13)}</button>` : '';
+    return `<li><div class="line"><b>${label}</b><time datetime="${esc(e.at)}">${day(e.at)} · ${time(e.at)}</time></div>
+      <span>${esc(slot)}</span>${jump}</li>`;
+  }).join('');
+  const count = requests ? requests + (requests === 1 ? ' request' : ' requests') : '';
+  const proof = d.simulation?.effects === 1 ? ' · 1 new courier record' : '';
+  $('sheet-title').textContent = 'Booking review';
+  const body = $('sheet-body');
+  body.innerHTML = `<p class="booking-meta">${esc(d.awb)} · ${demo ? 'Demo courier' : 'TMS'} · IST</p>
+    <ol class="booking-steps">${events}</ol>
+    <div class="outcome"><small>${demo ? 'Local demo receipt' : 'TMS receipt'}</small>
+    <b>HTTP ${esc(receipt.httpStatus)} · Relay ref ${esc(receipt.ref)}</b>${count ? '<span>' + count + proof + '</span>' : ''}</div>
+    <p>This confirms the booking only. If the slot is disputed, check the customer’s message and ask dispatch to verify the AWB before making another change.</p>
+    <div id="modal-error" role="alert" hidden></div>`;
+  body.onsubmit = event => event.preventDefault();
+  $('sheet').showModal();
+}
+
 function renderDetails(d) {
   const pending = d.pending;
   const outcome = pending ? pending.type : d.action;
@@ -226,7 +265,7 @@ function renderDetails(d) {
       <button class="plain" data-action="copy" title="Copy AWB" aria-label="Copy AWB">${icon('copy', 15)}</button></div>
     <div class="reason">${icon('box', 16)}${esc(reasons[d.reason] || d.reason)}</div>
     <dl>${fields.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
-    ${outcome ? `<div class="outcome ${d.status === 'failed' ? 'unconfirmed' : ''}"><small>${caption}</small><b>${esc(label)}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}</div>` : ''}
+    ${outcome ? `<div class="outcome ${d.status === 'failed' ? 'unconfirmed' : ''}"><small>${caption}</small><b>${esc(label)}</b>${slot ? '<span>' + esc(slot) + '</span>' : ''}${reviewButton(d)}</div>` : ''}
     ${d.status === 'opted_out' && d.retryable ? '<div class="outcome unconfirmed"><b>Opt-out sync pending</b><span>Messages are blocked locally.</span><button data-action="retry">Retry opt-out sync</button></div>' : ''}
     <div class="line timeline-title">${icon('timeline')}<h2>Timeline</h2><small>IST</small></div>
     ${history ? '<h3>Other attempts on this shipment</h3>' + history + '<h3>Selected attempt</h3>' : ''}
@@ -239,12 +278,12 @@ function renderCaseNote(d) {
   let content = '';
   if (d.attention) {
     const age = attemptAge(d);
-    content = `<div class="review">${icon(d.status === 'human' ? 'headset' : 'alert')}<span><b>${esc(d.attention)}</b>${age ? ' · ' + esc(age) + ' since the failed attempt' : ''}</span></div>`;
+    content = `<div class="review">${icon(d.status === 'human' ? 'headset' : 'alert')}<span><b>${esc(d.attention)}</b>${age ? ' · ' + esc(age) + ' since the failed attempt' : ''}${d.needsReply ? ' · Reply before releasing' : ''}</span></div>`;
   } else if (d.simulation) {
     const {attempts, effects} = d.simulation;
     if (attempts) {
       const proof = `${attempts} request${attempts === 1 ? '' : 's'} · ${effects} new courier record${effects === 1 ? '' : 's'}`;
-      content = `<div class="simulation">${icon('check')}<span><b>${esc(proof)}</b> <span class="proof-source">Local demo${attempts > 1 ? ' · Same idempotency key' : ''}</span></span></div>`;
+      content = `<div class="simulation">${icon('check')}<span><b>${esc(proof)}</b> <span class="proof-source">Local demo${attempts > 1 ? ' · Same idempotency key' : ''}</span></span>${reviewButton(d)}</div>`;
     } else if (d.status === 'waiting') {
       const step = d.pending ? `Choose “${esc(suggestions(d)[0])}” and send.` : 'Propose a change, then confirm.';
       content = `<div class="simulation">${icon('refresh')}<span><b>Lost-response demo</b> · ${step} The courier will save the change but drop the first reply.</span></div>`;
@@ -298,7 +337,7 @@ function renderThread(d) {
       <div class="who"><h2>${esc(d.brand)}</h2><div class="language">${icon(human ? 'headset' : 'bot', 15)}${human ? 'Ops desk' : 'Relay agent'} · ${esc(languages[d.lang] || d.lang)}</div></div>
       <a class="square" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="Open customer chat in a new tab" aria-label="Open customer chat in a new tab">${icon('link')}</a>
       ${human || d.status === 'waiting' || (d.status === 'failed' && d.retryable) ?
-        `<button class="primary" data-action="${op}">${icon(human ? 'bot' : op === 'retry' ? 'refresh' : 'headset')}${human ? 'Release' : op === 'retry' ? 'Retry' : 'Take over'}</button>` : chip(d.status)}
+        `<button class="primary" data-action="${op}" ${human && d.needsReply ? 'disabled title="Reply before releasing"' : ''}>${icon(human ? 'bot' : op === 'retry' ? 'refresh' : 'headset')}${human ? 'Release' : op === 'retry' ? 'Retry' : 'Take over'}</button>` : chip(d.status)}
       <button class="square plain collapse" data-action="details" aria-label="Shipment details" aria-expanded="${document.body.classList.contains('inspect')}">${icon('info', 20)}</button>`);
     renderCaseNote(d);
     renderDetails(d);
@@ -319,6 +358,7 @@ function suggestions(d) {
     hinglish: ['Haan sahi hai', 'Nahi', 'Kal subah', 'Parso dopahar', 'Online karna hai', 'Wapas bhejo'],
     ta: ['ஆம், சரி', 'இல்லை', 'நாளை காலை', 'நாளை மறுநாள் மதியம்', 'ஆன்லைன்', 'ரத்து']
   })[d.lang] || [];
+  if (d.simulation && d.lang === 'en' && d.pending?.slot === 'evening') return [yes, 'No, morning instead', no];
   if (d.pending) return [yes, no].filter(Boolean);
   const sunday = new Date(Date.now() + 330 * 60000 + 86400000).getUTCDay() === 0;
   const slot = sunday ? later : tomorrow;
@@ -568,6 +608,16 @@ document.addEventListener('click', event => {
     if (!navigator.clipboard) return feedback('Clipboard unavailable', true);
     navigator.clipboard.writeText(current.awb).then(() => feedback('AWB copied')).catch(() => feedback('Clipboard unavailable', true));
     return;
+  }
+  if (action === 'review') return showBooking(current);
+  if (button.dataset.message) {
+    const message = log.querySelectorAll('.bubble')[Number(button.dataset.message) - 1];
+    $('sheet').close();
+    toggleDetails(false);
+    if (!message) return feedback('Message unavailable', true);
+    message.tabIndex = -1;
+    message.focus({preventScroll:true});
+    return message.scrollIntoView({block:'center'});
   }
   if (action) return mutate(action);
   if (actor) {
