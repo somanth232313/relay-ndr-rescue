@@ -353,6 +353,7 @@ test('only the approved revision reaches dispatch and its audit trail carries no
 test('deferred and rejected instructions stay unconfirmed and cannot be blindly replayed',async t=>{
   for(const [code,payload] of [
     [422,{error:'private'}], [202,{ok:true}], [200,{status:'pending'}],
+    [200,{awb:'OTHER'}], [200,{awb:'A',data:{shipment:{awb:'B'}}}],
     [200,{data:{success:false}}], [200,{data:{status:'REJECTED'}}], [200,{accepted:false}]
   ]) for (const stop of [false,true]) {
     let calls=0,now=base
@@ -391,6 +392,9 @@ test('checking a booking only reads the current AWB, escalates a mismatched slot
     {awb:'A',next_attempt:{date:'2026-02-31',slot:'morning'}},
     {awb:'A',next_attempt:different,address:{line1:'Private detail'}},
     null,
+    {awb:'B',data:{awb:'A',next_attempt:accepted}},
+    {error:'private',data:{awb:'A',next_attempt:accepted}},
+    {awb:'A',next_attempt:different,data:{awb:'A',next_attempt:accepted}},
     {data:{awb:'A',next_attempt:accepted}}
   ]
   const {engine,store,calls,advance}=fixture(t,{shipment:async awb=>{
@@ -421,8 +425,10 @@ test('checking a booking only reads the current AWB, escalates a mismatched slot
   assert.equal(queue().metrics.rescued,0)
   assert.equal(queue().metrics.resolved,0)
   await assert.rejects(engine.operate(id,'retry',{}),{status:409})
-  assert.equal((await check()).bookingCheck.status,'unavailable')
-  assert.equal(queue().total,1,'an outage cannot clear a discrepancy')
+  for(let i=0;i<4;i++) {
+    assert.equal((await check()).bookingCheck.status,'unavailable')
+    assert.equal(queue().total,1,'an outage or contradictory receipt cannot clear a discrepancy')
+  }
   const restored=await check()
   assert.equal(restored.bookingCheck.status,'match')
   assert.equal(restored.status,'resolved')

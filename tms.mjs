@@ -63,20 +63,22 @@ function retryDelay(value, now) {
   return Number.isFinite(delay) ? Math.max(0, Math.ceil(delay)) : 0
 }
 
-// A deferred request still needs reconciliation. PREPAID_PENDING is a
-// shipment state after a link was requested, never proof of payment.
-function checkWriteResponse(status,body,operation,payload) {
-  if (status===202) throw new TMSError('TMS confirmation pending')
-  for (const row of [body,body?.data]) {
-    const slot=row?.next_attempt??row?.shipment?.next_attempt
-    if (operation==='reattempt' && slot &&
-        ((slot.date!=null && slot.date!==payload.date) || (slot.slot!=null && slot.slot!==payload.slot)))
-      throw new TMSError('TMS returned a different slot')
+// A receipt may omit the shipment. Any shipment fields that it does echo
+// must agree across the envelope and the record inside it.
+export function consistentReceipt(body,awb,expectedSlot) {
+  for (const row of [body,body?.data,body?.shipment,body?.data?.shipment]) {
+    if (awb && row?.awb!=null && row.awb!==awb) return false
+    const slot=row?.next_attempt
+    if (expectedSlot && slot &&
+        ((slot.date!=null && slot.date!==expectedSlot.date) || (slot.slot!=null && slot.slot!==expectedSlot.slot)))
+      return false
+    // PREPAID_PENDING indicates a link request. Plain pending is inconclusive.
     const state=String(row?.status??'').trim().toLowerCase()
     if (row===false || row?.ok===false || row?.success===false || row?.accepted===false ||
         row?.error || /^(?:pending|queued|processing|in_progress|failed|error|rejected|declined)$/.test(state))
-      throw new TMSError('TMS write unconfirmed')
+      return false
   }
+  return true
 }
 
 // Charge *all* attempts including retries. Taking a slot is synchronous between
@@ -172,7 +174,7 @@ export class TMS {
     }
   }
 
-  async #request(operation, path, payload, idempotencyKey) {
+  async #request(operation, path, payload, idempotencyKey, awb) {
     const write = payload !== undefined
     const headers = { Authorization: 'Bearer ' + this.#key, Accept: 'application/json' }
     if (write) {
@@ -208,7 +210,8 @@ export class TMS {
             status === 408 || status === 429 || status >= 500)
         }
         const body = await decode(response, write)
-        if (write) checkWriteResponse(status,body,operation,payload)
+        if (write && (status===202 || !consistentReceipt(body,awb,operation==='reattempt'?payload:null)))
+          throw new TMSError('TMS write unconfirmed')
         if (body?.success === false || body?.ok === false)
           throw new TMSError('TMS did not accept request')
         if (operation === 'synthetic') {
@@ -279,7 +282,7 @@ export class TMS {
   async write(event, action, idempotencyKey) {
     const path = shipmentPath(event?.awb)
     const [endpoint, body] = deliveryBody(event, action, this.#clock.now())
-    return this.#request(action.type, path + '/' + endpoint, body, idempotencyKey)
+    return this.#request(action.type, path + '/' + endpoint, body, idempotencyKey, event.awb)
   }
 
   async shipment(awb) {

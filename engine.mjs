@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {respond, notice, isOptOut, containsPaymentSecret} from './agent.mjs'
-import {TMS} from './tms.mjs'
+import {TMS,consistentReceipt} from './tms.mjs'
 import {needsReply} from './records.mjs'
 import {eligibleDates,today,validDate} from './schedule.mjs'
 
@@ -413,7 +413,7 @@ export class Engine {
       const response=await this.remote(c).shipment(c.event.awb,c.demoReceipt)
       const shipment=response?.data??response
       const {date,slot}=shipment?.next_attempt??{}
-      if (shipment?.awb===c.event.awb && shipment.ok!==false && shipment.success!==false && !shipment.error &&
+      if (shipment?.awb===c.event.awb && consistentReceipt(response,c.event.awb,shipment.next_attempt) &&
           typeof date==='string' && /^\d{4}-\d\d-\d\d$/.test(date) &&
           ['morning','afternoon','evening'].includes(slot) && Number.isFinite(Date.parse(date)) &&
           new Date(date).toISOString().slice(0,10)===date) {
