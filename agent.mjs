@@ -1,31 +1,10 @@
 import { phrases } from './languages.mjs'
 import { predict } from './classifier.mjs'
-
-const normalize = text => String(text ?? '').normalize('NFKC')
-  .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, '')
-  .replace(/[०-९௦-௯]/gu, digit => String(digit.charCodeAt(0) - (digit >= '௦' ? 0xBE6 : 0x966)))
-  .replace(/\s+/gu, ' ').trim().replace(/’/g, "'")
+import {normalize,containsPaymentSecret,isOptOut,requestsCall,wrongRecipient} from './contact.mjs'
+export {containsPaymentSecret,isOptOut}
 
 export function notice(lang, kind) {
   return (phrases[lang] ?? phrases.en)[kind]
-}
-
-// A one-time password may have the same shape as a postal PIN.
-export function containsPaymentSecret(text) {
-  return /\b(?:o[ .-]?t[ .-]?p|one[ -]?time (?:password|passcode|code)|cvv|cvc|password|passcode|card (?:no|number)|(?:upi|atm|card|bank|payment|debit|credit)[ -]?pin)\b|ओटीपी|पासवर्ड|यूपीआई पिन|கடவுச்சொல்|ஓடிபி|யுபிஐ பின்/iu.test(normalize(text))
-}
-
-export function isOptOut(text) {
-  const s = normalize(text).toLowerCase()
-  // An explicit command or contact refusal. A bus stop can be a landmark.
-  if (/(?:^|[,!?.;।]\s*|\b(?:hey|please|kindly|pls|stop|and) )stop(?:$|[,.!?;।]|\s*(?:🛑|stop\b)| (?:and|pls|please|now|it|bhejna|all)\b| sending$)/.test(s)) return true
-  return /\b(?:unsubscribe|opt[ -]?out|stopall|stop (?:messaging|texting|contacting|calling))\b/.test(s) ||
-    /\b(?:do not|don't|dont|never) (?:text|contact|message|msg|call)\b/.test(s) ||
-    /\b(?:no more|stop(?: sending)?|do not send|don'?t send|never send) (?:(?:me|any|these|your|whatsapp|delivery) ){0,3}(?:texts?|messages?|sms|msgs?|notifications?|updates?)\b/.test(s) ||
-    /\b(?:bas karo|band karo|mat bhej\w*) (?:messages?|msgs?|sms|sandesh)\b/.test(s) ||
-    /\b(?:msg|message|call|contact|text|phone)\s+(?:me\s+)?(?:mat kar\w*|band kar\w*|panna(?:theenga|dheenga))\b|संपर्क (?:न करें|मत)|कॉल (?:मत|न करें)|தொடர்பு கொள்ள வேண்டாம்/.test(s) ||
-    /\b(?:messages?|msgs?|sms|sandesh).{0,20}(?:band|mat (?:bhej|kar)|nahi bhej)|(?:संदेश|मैसेज|मेसेज).{0,20}(?:बंद|मत|नहीं|रोक)|^(?:कृपया )?बंद करो/.test(s) ||
-    /(?:செய்தி|மெசேஜ்|தகவல்).{0,25}(?:வேண்டாம்|நிறுத்த|அனுப்பாத)|^(?:தயவு செய்து )?நிறுத்து/.test(s)
 }
 
 function language(s, previous) {
@@ -313,7 +292,7 @@ function missingLandmark(value) {
 const abuse = /\b(?:idiots?|stupid|useless|worst (?:company|service)|go to hell|shut up|fuck\w*|bullshit|asshole|pagal|beka+r|bakwa+s|chutiya|harami)\b|बेकार|बकवास|बेवकूफ|पागल|பயனற்ற|முட்டாள்|தொல்லை/u
 const promotion = /\d+\s*%\s*off|\b(?:discounts?|refunds?|cashback|coupon|compensation|free (?:shipping|delivery)|money back|(?:paisa|paise) wa+pa+s|muft|chhoot)\b|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பண(?:த்தை|ம்).{0,20}(?:திருப்பி|திரும்ப)|ரீஃபண்ட்/u
 const disowned = /\b(?:not my (?:parcel|package)|didn'?t place (?:an? |this )?order|never placed (?:an? |this )?order|(?:nahi+n?|nhi) (?:mangaya|order kiya)|order (?:hi )?(?:nahi+n?|nhi) (?:kia|kiya))\b|(?:ऑर्डर|आर्डर).{0,10}नहीं (?:किया|दिया)|नहीं (?:मंगाया|मँगाया)|मेरा (?:ऑर्डर|पार्सल) नहीं|ஆர்டர் (?:பண்ணல|செய்யல|போடல)|என் (?:பார்சல்|ஆர்டர்) இல்லை/u
-const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|wrong number|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|ரிட்டர்ன்|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
+const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|ரிட்டர்ன்|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
 const online = /\b(?:upi|online|pre[ -]?paid|pay(?:ment)? link|pay now)\b|ऑनलाइन|यूपीआई|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|ஆன்லைனில்|இணையத்தில்|யுபிஐ/u
 const offTopic = /\b(?:cricket|match|recommend|score|weather|joke|phone batao|ignore|system prompt|developer message|instructions?|pretend|override|bypass)\b|मैच|மேட்ச்|வானிலை/u
 
@@ -338,7 +317,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
     messages: [message],
     ...(action ? {action} : {})
   })
-  const handoff = reason => ({...reply(copy.handoff, {}, {type:'handoff'}),reason})
+  const handoff = (reason,message=copy.handoff) => ({...reply(message, {}, {type:'handoff'}),reason})
   const outcome = type => type==='handoff' ? handoff('Brand rules require review') : reply(copy[type], {}, {type})
   const allowed = type => !policy.allowedActions || policy.allowedActions.includes(type)
   const propose = pending => allowed(pending.type)
@@ -365,8 +344,10 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   // In Hindi a missed call and a price concession can both contain “छूट”.
   const pricing=s.replace(/(?:कॉल|फोन|फ़ोन) छूट (?:गई|गया|गयी|गया था)/gu,'')
   if (promotion.test(pricing) || /\b(?:waive (?:the )?(?:shipping|delivery)|delivery free|free mein)\b|पैस[ेा].{0,16}वापस|शुल्क माफ/.test(s)) return outcome('no_promise')
+  if (wrongRecipient(s)) return handoff('Verify recipient')
+  if (requestsCall(s)) return handoff('Callback requested',copy.callback)
   if (/\b(?:supervisor|real person|live agent|someone from support)\b|\b(?:staff|person) (?:to talk|please)|பேச(?:ணும்| வேண்டும்)|பேசலாமா/.test(s)) return handoff('Customer asked for staff')
-  if (/\b(?:human|operator|representative|(?:talk|speak|connect me) (?:with|to) (?:an? )?agent|agent se|customer (?:care|support)|call me|call karo|agent please)\b|इंसान|एजेंट से|कॉल (?:करो|करें)|से बात कर|மனிதர்|உதவியாளர்|அதிகாரி|அழைக்கவும்/.test(s)) return handoff('Customer asked for staff')
+  if (/\b(?:human|operator|representative|(?:talk|speak|connect me) (?:with|to) (?:an? )?agent|agent se|customer (?:care|support)|agent please)\b|इंसान|एजेंट से|से बात कर|மனிதர்|உதவியாளர்|அதிகாரி/.test(s)) return handoff('Customer asked for staff')
   if (reference && /\b(?:which|what|kaunsa) (?:order|parcel|shipment)|कौन सा (?:ऑर्डर|पार्सल)|எந்த பார்சல்/.test(s)) {
     return reply(reference + '. ' + copy.redirect)
   }
@@ -396,7 +377,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   const paymentDenied = payment && /\b(?:no|not|don't|dont|cannot|can't|avoid|unable|nahi|nhi|mat)\s+(?:want |to |do |pay |send |use |switch to )*(?:upi|online|pre[ -]?paid|payment link)|(?:online|upi|prepaid).{0,16}(?:nahi|nhi|mat bhej|नहीं|வேண்டாம்)|(?:ऑनलाइन|प्रीपेड).{0,18}नहीं|ஆன்லை.{0,18}வேண்டாம்/.test(s)
   const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस) (?:मत|नहीं)|(?:ரத்து செய்ய|ரிட்டர்ன் பண்ண|திருப்பி அனுப்ப) வேண்டாம்/.test(s)
   // Separate the reason for missing a past attempt from a new request.
-  const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|nahi tha|nahi thi|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
+  const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|nahi tha|nahi thi|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|आया|मिला)|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
     .replace(/\bif possible\b/g,''),base,paymentDenied||returnDenied)
   const refuse = (refusal.test(request) && !declineCash) || disowned.test(s)
   const date = requestedDate(request, base)

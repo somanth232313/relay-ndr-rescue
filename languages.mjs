@@ -36,6 +36,7 @@ export const phrases = {
     close_politely: 'Sorry for the trouble. I’ll close this chat. Our delivery support team can help if needed.',
     opt_out: 'You’ve opted out. You won’t receive further messages.',
     reminder: 'One reminder about your missed delivery. Please reply here if you’d like help.',
+    callback: 'I’ve passed your callback request to the delivery team. Your delivery slot hasn’t changed.',
     handoff: 'I’m passing this to our delivery team for help.',
     error: 'I can’t confirm that change right now. Our delivery team needs to review it.'
   },
@@ -75,6 +76,7 @@ export const phrases = {
     close_politely: 'परेशानी के लिए खेद है। चैट यहीं बंद करते हैं। ज़रूरत पर डिलीवरी टीम से संपर्क करें।',
     opt_out: 'आपके अनुरोध पर संदेश बंद कर दिए हैं।',
     reminder: 'आपकी डिलीवरी के बारे में एक बार याद दिला रहे हैं। मदद के लिए यहाँ जवाब दें।',
+    callback: 'आपके फ़ोन करने का अनुरोध डिलीवरी टीम को भेज दिया है। डिलीवरी का समय नहीं बदला है।',
     handoff: 'आगे की मदद के लिए आपकी बात डिलीवरी टीम को भेज रहे हैं।',
     error: 'अभी बदलाव की पुष्टि नहीं हो सकी। डिलीवरी टीम को इसकी जाँच करनी होगी।'
   },
@@ -114,6 +116,7 @@ export const phrases = {
     close_politely: 'Takleef ke liye maaf kijiye. Chat yahin band karte hain. Zarurat ho toh delivery team se baat kijiye.',
     opt_out: 'Aapke kehne par messages band kar diye hain.',
     reminder: 'Aapki delivery ke liye ek reminder. Madad chahiye toh yahan reply kijiye.',
+    callback: 'Call karne ki request delivery team ko bhej di hai. Delivery ka time nahi badla hai.',
     handoff: 'Madad ke liye aapki baat delivery team ko bhej rahe hain.',
     error: 'Abhi change confirm nahi ho paaya. Delivery team ko check karna hoga.'
   },
@@ -153,6 +156,7 @@ export const phrases = {
     close_politely: 'சிரமத்திற்கு மன்னிக்கவும். உரையாடலை முடிக்கிறோம். தேவையெனில் டெலிவரி குழுவைத் தொடர்பு கொள்ளவும்.',
     opt_out: 'உங்கள் கோரிக்கையின்படி செய்திகள் நிறுத்தப்பட்டன.',
     reminder: 'உங்கள் பார்சல் குறித்த ஒரு நினைவூட்டல். உதவி வேண்டுமெனில் இங்கு பதில் அனுப்பவும்.',
+    callback: 'உங்களை அழைக்கச் சொல்லி டெலிவரி குழுவிடம் தெரிவித்துள்ளேன். டெலிவரி நேரம் மாறவில்லை.',
     handoff: 'உங்களுக்கு உதவ டெலிவரி குழுவிடம் தெரிவிக்கிறோம்.',
     error: 'மாற்றத்தை இப்போது உறுதி செய்ய முடியவில்லை. டெலிவரி குழு சரிபார்க்க வேண்டும்.'
   }
