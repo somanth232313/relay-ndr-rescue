@@ -251,3 +251,35 @@ test('mixed-language approvals may restate only the action currently under revie
     }
   }
 })
+
+test('a denial of refusal, a payment pause and an off-topic question never become returns',async()=>{
+  const {state}=await send("I did not refuse it, can I pay online?")
+  assert.equal(state.pending?.type,'prepaid')
+  for(const s of ['வேண்டாம், பிறகு சொல்கிறேன்','இப்போது எதுவும் செய்யாதீங்க','let me think','अभी कुछ मत करो','abhi kuch mat karna']) {
+    const paused=await send(s,state)
+    assert.equal(paused.state.pending,undefined,s)
+    assert.equal((await send('yes',paused.state)).action,undefined,s)
+  }
+  for(const s of ["I didn't refuse it",'I did not refuse','I never refused it']) {
+    const r=await send(s)
+    assert.equal(r.state.pending,undefined)
+    assert.equal((await send('yes',r.state)).action,undefined)
+  }
+  for(const s of ['What is the score?','வானிலை எப்படி இருக்கிறது?','Cricket score batao','मैच कौन जीता?']) {
+    const r=await send(s,state)
+    assert.equal(r.action?.type,'redirect')
+    assert.equal(r.state.pending,undefined)
+    assert.equal((await send('yes',r.state)).action,undefined)
+  }
+})
+
+test('inspect the exact alphanumeric unit and leave a trailing save request out of the courier address',async()=>{
+  for(const s of [
+    'My address should be D12, Blue Road, opposite Red Hall, PIN 560001. Please save it.',
+    'Sahi pata hai D12, Blue Road, opposite Red Hall, 560001. Update kar do',
+    'The delivery address would be D12, Blue Road, opposite Red Hall, 560001.'
+  ]) {
+    const {state}=await send(s)
+    assert.deepEqual(state.pending,{type:'address_update',line1:'D12, Blue Road',landmark:'Red Hall',pincode:'560001'},s)
+  }
+})

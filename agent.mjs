@@ -38,7 +38,7 @@ function revisedRequest(text,base,declinedAlternative) {
         !requestedDate(lead,base) && !requestedSlot(lead)) text=remaining.join(',').trim()
   }
   text=text.replace(/^(?:ek (?:sec|min|minute)|one moment|wait|actually|sorry|माफ़? कीजिए|रुकिए|अच्छा सुनिए|सुनिए|ஒரு நிமிஷம்|சாரி), +/,'')
-    .replace(/(\b(?:aaj|kal|parso+n?|subah|dopahar|shaam) (?:nahi+n?|nhi)|(?:आज|कल|परसों|सुबह|शाम) नहीं) (?=\b(?:aaj|kal|parso+n?|subah|dopahar|shaam)\b|आज|कल|परसों|सुबह|शाम)/u,'$1, ')
+    .replace(/(\b(?:aaj|kal|parso+n?|subah|dopahar|shaam) (?:nahi+n?|nhi)|(?:आज|कल|परसों|सुबह|शाम) नहीं) (?=\p{L})/u,'$1, ')
 
   // Discard a separate apology about a mistaken date, never a stated date.
   const lead=text.match(/^([^।.!]+)[।.!]\s+/u)?.[0]
@@ -129,7 +129,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   if (promotion.test(pricing) || /\b(?:waive (?:the )?(?:shipping|delivery)|delivery free|free mein)\b|पैस[ेा].{0,16}वापस|शुल्क माफ/.test(s)) return outcome('no_promise')
   if (wrongRecipient(s)) return handoff('Verify recipient')
   if (requestsCall(s)) return handoff('Callback requested',copy.callback)
-  if (/\b(?:supervisor|real person|live agent|someone from support)\b|\b(?:staff|person) (?:to talk|please)|பேச(?:ணும்| வேண்டும்| விடு| வைக்க)|பேசலாமா|கஸ்டமர் கேர்/.test(s)) return handoff('Customer asked for staff')
+  if (/\b(?:supervisor|real person|live agent|someone (?:from|in) (?:your |the )?support|support (?:team|staff))\b|\b(?:staff|person) (?:to talk|please)|பேச(?:ணும்| வேண்டும்| விடு| வைக்க)|பேசலாமா|கஸ்டமர் கேர்/.test(s)) return handoff('Customer asked for staff')
   if (/\b(?:human|operator|representative|(?:talk|speak|connect me) (?:with|to) (?:an? )?agent|agent se|customer (?:care|support)|agent please)\b|इंसान|एजेंट से|से बात कर|மனிதர்|உதவியாளர்|அதிகாரி/.test(s)) return handoff('Customer asked for staff')
   if (reference && /\b(?:which|what|kaunsa) (?:order|parcel|shipment)|कौन सा (?:ऑर्डर|पार्सल)|எந்த பார்சல்/.test(s)) {
     return reply(reference + '. ' + copy.redirect)
@@ -154,8 +154,11 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   // "Yes ... but not now" withdraws consent. It must not reopen the same proposal.
   if (pending && /\b(?:but (?:not now|wait|hold on)|lekin (?:ruko|abhi nahi))\b|लेकिन (?:बाद में|अभी नहीं|रुक)|ஆனால் (?:வேண்டாம்|இப்போது இல்லை)/u.test(s))
     return reply(copy.declined)
+  // A customer putting the decision on hold has not refused the parcel.
+  if (pending && /\b(?:hold off|let me think|do nothing|not right now|abhi kuch mat|soch ke)\b|अभी कुछ मत|सोच कर|இப்போதைக்கு|எதுவும் செய்யாத|யோசிச்சு/u.test(s))
+    return reply(copy.declined)
   // Rejecting a link is not a request to return the shipment.
-  if (pending?.type==='prepaid' && /(?:link|लिंक|லிங்க்).{0,20}(?:nahi|nhi|mat |नहीं|मत |வேண்டாம்|அனுப்பாத)|(?:don'?t|do not|no).{0,20}\blink\b/u.test(s))
+  if (pending?.type==='prepaid' && /^வேண்டாம்(?:$|[,.! ])|(?:link|लिंक|லிங்க்).{0,20}(?:nahi|nhi|mat |नहीं|मत |வேண்டாம்|அனுப்பாத)|(?:don'?t|do not|no).{0,20}\blink\b/u.test(s))
     return reply(copy.declined)
   const payment = online.test(s) || /(?:पैसे|नकद|पेमेंट|भुगतान).{0,60}लिंक (?:भेज|दे|मिल)/u.test(s) || ((event.reason_code==='COD_NOT_READY' || state.suggestion?.intent==='prepaid') &&
     /^(?:(?:please |pls )?(?:send|share|give)(?: me)? (?:a |the )?link|link (?:bhej do|bhejo|send karo)|लिंक भेज\S*|லிங்க் அனுப்ப\S*)[.!, ]*$/.test(s))
@@ -165,7 +168,10 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   // Separate the reason for missing a past attempt from a new request.
   const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|(?:nahi|nhi) th[ai]|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|दी थी|दिया था|आया|मिला)|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
     .replace(/\bif possible\b/g,''),base,paymentDenied||returnDenied)
-  const refuse = (refusal.test(request) && !declineCash) || disowned.test(s)
+  // “I didn't refuse” can correct the courier's reason and introduce a
+  // separate instruction (payment or delivery). It cannot authorize RTO.
+  const orderRequest=request.replace(/\b(?:didn'?t|did not|never|do not|don'?t) (?:actually )?refuse\b/g,'')
+  const refuse = (refusal.test(orderRequest) && !declineCash) || disowned.test(s)
   const date = requestedDate(request, base)
   const slot = requestedSlot(request)
   const isDelivery = date || slot

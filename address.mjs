@@ -60,7 +60,7 @@ function streetValue(body) {
     .replace(/^[^\d]*(?:naya|sahi|correct) (?:pata|address|wala)(?: hai)?[ ,:-]+(?=\d)/iu,'')
     .replace(/^[^\d]*?(?:wrong|missing|missing tha|galat hai|गलत है|தவறு)[।.]\s*/iu, '')
     .replace(/^(?:(?:please|kindly) )?(?:deliver|ship|send)(?: it| (?:the|my) (?:parcel|order))? to /iu,'')
-    .replace(/^(?:sorry[, ]+|no[, ]+)?(?:(?:the |my |full |new |correct |delivery )*address\b|it(?=\s+(?:is|hai)\b|\s*[:=-])|पता|முகவரி|அட்ரஸ்)\s*(?:is\b|hai\b|है)?\s*[:=-]?\s*/iu, ''))
+    .replace(/^(?:sorry[, ]+|no[, ]+)?(?:(?:the |my |full |new |correct |delivery |sahi |naya )*(?:address|pata)\b|it(?=\s+(?:is|hai)\b|\s*[:=-])|पता|முகவரி|அட்ரஸ்)\s*(?:(?:should|would|will) be\b|is\b|hai\b|है)?\s*[:=-]?\s*/iu, ''))
 }
 
 // Address fields may arrive out of order. Never reuse a previously validated PIN
@@ -75,6 +75,9 @@ export function addressFields(raw, last = {}, city) {
     fields.pincode = pin[1].replace(/\s/g, '')
     body = clean(text.replace(pin[0], ' ')).replace(/\s+(?:hai|है)$/iu,'')
   }
+  // A separate, complete save command after the final field is not
+  // part of a street or landmark. Never drop a second number or a city.
+  body=clean(body.replace(/[.।,;]\s*(?:(?:please |kindly )?(?:save|update|change)(?: (?:it|this|this address|the address|kar(?:o| do| dena| dijiye)))?|(?:इसे )?(?:बदल|सेव कर|दर्ज कर) (?:दो|दें|दीजिए)|மா(?:ற்ற|த்த)(?:ிடு|ு)ங்க(?:ள்)?|மாற்றவும்)$/iu,''))
   body=streetOnly(body.replace(/,(?:\s*,)+/g,','),city)
   if (body===null) return {cityConflict:true}
   // Accept a landmark first only at an explicit boundary before a numbered address.
