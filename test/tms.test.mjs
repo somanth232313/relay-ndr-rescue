@@ -296,3 +296,13 @@ test('a completed link request can have an unpaid shipment status',async()=>{
   const {client}=mock(()=>json({data:{status:'PREPAID_PENDING',success:true}}))
   assert.equal((await client.write(fixture,{type:'prepaid'},'link')).status,200)
 })
+
+test('an explicit contradictory booking in a successful HTTP response needs reconciliation',async()=>{
+  for(const next_attempt of [{slot:'evening'}, {date:'2026-12-25'}]) {
+    const {client,calls}=mock(()=>json({ok:true,data:{shipment:{next_attempt}}}))
+    await assert.rejects(client.write(fixture,action,'only-once'),{retryable:false,status:502})
+    assert.equal(calls.length,1)
+  }
+  const {client}=mock(()=>json({next_attempt:{date:action.date,slot:action.slot}}))
+  assert.equal((await client.write(fixture,action,'only-once')).status,200)
+})

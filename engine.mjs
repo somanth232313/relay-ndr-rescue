@@ -50,6 +50,7 @@ function attention(c) {
   if (c.job?.action.type==='opt_out') return 'Opt-out sync pending'
   if (c.job) return 'Awaiting TMS receipt'
   if (c.interrupted) return 'Reconcile earlier change'
+  if (c.bookingIssue) return 'Slot mismatch · check with dispatch'
   if (c.status!=='human') return null
   if (c.messages.at(-1)?.role==='customer') return 'Customer awaiting reply'
   if (c.messages.at(-1)?.role==='human') return 'Operator replied'
@@ -61,7 +62,8 @@ function summarize(c) {
   const attemptedAt=Date.parse(e.attempted_at)
   return {id:c.id, awb:e.awb,brand:e.brand,reason:e.reason_code,city:e.address.city,
     attemptedAt:Number.isFinite(attemptedAt) && attemptedAt<=c.created ? iso(attemptedAt):null,attention:attention(c),
-    lang:c.state.lang,status:c.status,needsReply:needsReply(c),action:c.outcome||c.job?.action.type||c.state.pending?.type||null,
+    lang:c.state.lang,status:c.status,needsReply:needsReply(c),
+    action:c.outcome||c.job?.action.type||c.state.pending?.type||(c.bookingIssue?'reattempt':null),
     updatedAt:iso(c.updated),createdAt:iso(c.created),lastMessage:c.messages.at(-1)?.text||'',
     attempt:e.attempt_no,amount:e.cod_amount,retryable:!!c.job && c.due!=null}
 }
@@ -128,7 +130,9 @@ export class Engine {
       return {id,attempt,reason,status,updatedAt,action,timeline:other.timeline}
     })
     return {...summarize(c),messages:c.messages,timeline:c.timeline,pending:c.state.pending||null,
-      shipmentHistory,acceptedSlot:c.acceptedSlot??null,simulation:c.simulation,
+      shipmentHistory,acceptedSlot:c.acceptedSlot??null,simulation:c.simulation,bookingCheck:c.bookingCheck,
+      canVerify:!!c.acceptedSlot && ['resolved','failed'].includes(c.status) &&
+        !shipmentHistory.some(other=>other.attempt>c.event.attempt_no),
       policy:this.store.policy(c),chatToken:this.token(c)}
   }
   list(scope,params) {
@@ -347,7 +351,10 @@ export class Engine {
         c.simulation={attempts:receipt.attempts,effects:receipt.effects}
         record(c,'simulation',receipt.attempts+' requests · '+receipt.effects+' new courier records')
       }
-      if (type==='reattempt') c.acceptedSlot={date:job.action.date,slot:job.action.slot}
+      if (type==='reattempt') {
+        c.acceptedSlot={date:job.action.date,slot:job.action.slot}
+        if (c.scope.startsWith('demo:')) c.demoReceipt=job.id
+      }
       const slot=type==='reattempt'?' · '+job.action.date+' '+job.action.slot:''
       const ref=job.id.slice(0,10)
       record(c,'write',type+' accepted · '+receipt.status+slot+' · ref '+ref,
@@ -396,10 +403,47 @@ export class Engine {
     }
   }
 
+  // A courier GET is an observation, never a second write or a message.
+  // A missing slot can mean the trip already ended. Flag only a proven conflict.
+  async verifyBooking(c) {
+    requireThat(c.acceptedSlot && ['resolved','failed'].includes(c.status) &&
+      this.store.shipment(c.scope,c.event.awb).at(-1)?.id===c.id,409,'Check the latest booked attempt.')
+    let result={status:'unavailable'}
+    try {
+      const response=await this.remote(c).shipment(c.event.awb,c.demoReceipt)
+      const shipment=response?.data??response
+      const {date,slot}=shipment?.next_attempt??{}
+      if (shipment?.awb===c.event.awb && shipment.ok!==false && shipment.success!==false && !shipment.error &&
+          typeof date==='string' && /^\d{4}-\d\d-\d\d$/.test(date) &&
+          ['morning','afternoon','evening'].includes(slot) && Number.isFinite(Date.parse(date)) &&
+          new Date(date).toISOString().slice(0,10)===date) {
+        const match=date===c.acceptedSlot.date && slot===c.acceptedSlot.slot
+        result={status:match?'match':'different',date,slot}
+      }
+    } catch { /* Preserve the last known outcome when the read fails. */ }
+    // A sibling shipment can suppress a disputed case during this read.
+    if (this.store.get(c.id).status!==c.status) return
+    c.updated=this.now()
+    c.bookingCheck={...result,at:iso(c.updated)}
+    if (result.status==='different') {
+      c.bookingIssue=true
+      c.status='failed'
+      c.outcome=c.duration=null
+    } else if (result.status==='match' && c.bookingIssue) {
+      delete c.bookingIssue
+      c.status='resolved'
+      c.outcome='reattempt'
+      c.duration=c.updated-c.created
+    }
+    record(c,'verification','Courier slot · '+result.status+(result.slot?' · '+result.date+' '+result.slot:''))
+    this.store.save(c)
+  }
+
   async operate(id,verb,body) {
     if (verb==='message') return this.message(id,body.text,body.seen)
     return this.withCase(id,async c=>{
       c.updated=this.now()
+      if (verb==='verify') return this.verifyBooking(c)
       if (verb==='policy') {
         requireThat(['formal','friendly'].includes(body.tone) && allowed(body.languages,['en','hi','hinglish','ta']) &&
           body.languages.length && allowed(body.allowedActions,actions))

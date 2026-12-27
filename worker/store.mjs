@@ -10,7 +10,7 @@ export class Workspace extends Records {
     super(key)
     this.db=db
     this.rows=new Map()
-    this.commands=new Set()
+    this.commands=new Map()
     this.blocks=new Set()
     this.rules=new Map()
     this.bucket={times:[],cooldown:0}
@@ -45,7 +45,8 @@ export class Workspace extends Records {
     if(row?.payload) {
       const doc=this.open({id:scope,payload:Buffer.from(row.payload)})
       this.rows=new Map(doc.rows)
-      this.commands=new Set(doc.commands)
+      // Older snapshots held only keys. Preserve deduplication without inventing a receipt.
+      this.commands=new Map((doc.commands??[]).map(entry=>Array.isArray(entry)?entry:[entry,null]))
       this.blocks=new Set(doc.blocks)
       this.rules=new Map(doc.rules)
       Object.assign(this.bucket,doc.bucket)
@@ -123,11 +124,12 @@ export class Workspace extends Records {
     if(value) this.rules.set(c.event.brand,value)
     return this.rules.get(c.event.brand)??defaultPolicy()
   }
-  demoWrite(id) {
+  demoWrite(id,value) {
     if(this.commands.has(id)) return 0
-    this.commands.add(id)
+    this.commands.set(id,value)
     return 1
   }
+  demoReceipt(id) { return this.commands.get(id) }
   due(now) {
     return this.all().filter(c=>c.due!=null && c.due<=now).sort((a,b)=>a.due-b.due)
   }

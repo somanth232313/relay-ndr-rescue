@@ -120,7 +120,7 @@ export function createApp(store,env={},options={},runtime={}) {
         void engine.poll(deskKey)
         return json({ok:true},202)
       }
-      const ops=path.match(/^\/api\/ops\/([a-f0-9-]{36})(?:\/(message|takeover|release|reply|retry|policy))?$/)
+      const ops=path.match(/^\/api\/ops\/([a-f0-9-]{36})(?:\/(message|takeover|release|reply|retry|verify|policy))?$/)
       if(!ops || post!==!!ops[2]) unknown()
       const c=store.get(ops[1])
       requireThat(c?.scope===scope,404,missing)

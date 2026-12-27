@@ -282,3 +282,27 @@ test('customer shortcuts share the IST calendar, carry no desk fields and respec
   assert.equal(restricted.choices.pay,false)
   assert.deepEqual(restricted.choices.days,[])
 })
+
+test('only the authenticated desk may read back a live booking, without exposing the shipment payload',async t=>{
+  const db=store(t),seen=[]
+  const env={OPS_PASSWORD:'operator-for-local-test',TMS_API_KEY:crypto.randomUUID(),EVAL_ENABLED:'true'}
+  const app=createApp(db,env,{now:()=>base,client:opts=>new TMS({...opts,clock:{now:()=>base,sleep:async()=>{}},
+    fetchImpl:async(url,req)=>{
+      const path=new URL(url).pathname
+      seen.push(req.method+' '+path)
+      if (path==='/v1/ndr') return Response.json({data:[event('CHECK')]})
+      if (req.method==='POST') return Response.json({ok:true})
+      return Response.json({awb:'CHECK',next_attempt:{date:'2026-12-22',slot:'morning'},
+        phone:'9999999999',address:'Private detail'})
+    }})})
+  const run=api(app.handle)
+  const {conversation_id:id}=await run(endpoint,{awb:'CHECK',tms_api_key:env.TMS_API_KEY})
+  for(const text of ['tomorrow morning','yes']) await run(endpoint+'/'+id+'/messages',{text})
+  const path='/api/ops/'+id+'/verify'
+  await run(path,{}, {},404)
+  await run(path,{}, {'X-Relay-Desk':'1'},401)
+  const checked=await run(path,{}, {'X-Relay-Desk':'1',Authorization:'Basic '+Buffer.from('ops:'+env.OPS_PASSWORD).toString('base64')})
+  assert.equal(checked.bookingCheck.status,'match')
+  assert.doesNotMatch(JSON.stringify(checked),/9999999999|Private detail/)
+  assert.deepEqual(seen,['GET /v1/ndr','POST /v1/shipments/CHECK/reattempt','GET /v1/shipments/CHECK'])
+})

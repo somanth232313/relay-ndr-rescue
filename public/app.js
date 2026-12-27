@@ -236,16 +236,23 @@ function showBooking(d) {
   }).join('');
   const count = requests ? requests + (requests === 1 ? ' request' : ' requests') : '';
   const proof = d.simulation?.effects === 1 ? ' · 1 new courier record' : '';
+  const check = d.bookingCheck;
+  const comparison = check?.status === 'match' ? 'Confirmed slot matches' :
+    check?.status === 'different' ? 'Slot differs · Contact dispatch' : 'No current slot verified';
+  const observed = check?.slot ? day(check.date) + ' · ' + check.slot : '';
   $('sheet-title').textContent = 'Booking review';
   const body = $('sheet-body');
   body.innerHTML = `<p class="booking-meta">${esc(d.awb)} · ${demo ? 'Demo courier' : 'TMS'} · IST</p>
     <ol class="booking-steps">${events}</ol>
     <div class="outcome"><small>${demo ? 'Local demo receipt' : 'TMS receipt'}</small>
     <b>HTTP ${esc(receipt.httpStatus)} · Relay ref ${esc(receipt.ref)}</b>${count ? '<span>' + count + proof + '</span>' : ''}</div>
-    <p>This confirms the booking only. If the slot is disputed, check the customer’s message and ask dispatch to verify the AWB before making another change.</p>
+    ${check ? `<div role="status" class="outcome comparison ${check.status === 'match' ? '' : 'unconfirmed'}"><small>${demo ? 'Demo courier' : 'TMS'} checked · ${day(check.at)} · ${time(check.at)}</small>
+      <b>${comparison}</b>${observed ? '<span>' + esc(observed) + '</span>' : ''}</div>` : ''}
+    ${d.canVerify ? `<button type="button" data-action="verify">${icon('refresh',15)}${check ? 'Check again' : demo ? 'Check demo courier record' : 'Check TMS record'}</button>` : ''}
+    <p>A receipt only confirms what the courier accepted. For a dispute, review the customer’s message and verify the AWB with dispatch before changing the booking.</p>
     <div id="modal-error" role="alert" hidden></div>`;
   body.onsubmit = event => event.preventDefault();
-  $('sheet').showModal();
+  if (!$('sheet').open) $('sheet').showModal();
 }
 
 function renderDetails(d) {
@@ -539,7 +546,10 @@ async function mutate(action, data = {}) {
     if (action === 'takeover') role = 'human';
     if (action === 'release') role = 'customer';
     if (action !== 'sync') renderThread(d);
-    $('sheet').close();
+    if (action === 'verify' && $('sheet').open) {
+      showBooking(d);
+      $('sheet-body').querySelector('[data-action=verify]')?.focus();
+    } else $('sheet').close();
     if (action === 'drill') $('suggest').querySelector('button')?.focus({preventScroll:true});
     if (action === 'sync') feedback('Sync requested');
     if (action === 'policy') feedback('Brand rules saved');

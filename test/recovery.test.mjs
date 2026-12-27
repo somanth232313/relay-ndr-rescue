@@ -381,3 +381,58 @@ test('deferred and rejected instructions stay unconfirmed and cannot be blindly 
     assert.equal(calls,1)
   }
 })
+
+test('checking a booking only reads the current AWB, escalates a mismatched slot and never contacts the customer',async t=>{
+  const accepted={date:'2026-12-22',slot:'morning'}
+  const different={...accepted,slot:'evening'}
+  const snapshots=[
+    {awb:'B',next_attempt:different},
+    {awb:'A',next_attempt:null},
+    {awb:'A',next_attempt:{date:'2026-02-31',slot:'morning'}},
+    {awb:'A',next_attempt:different,address:{line1:'Private detail'}},
+    null,
+    {data:{awb:'A',next_attempt:accepted}}
+  ]
+  const {engine,store,calls,advance}=fixture(t,{shipment:async awb=>{
+    assert.equal(awb,'A')
+    const r=snapshots.shift()
+    if(!r) throw Error('Do not log provider failures with private content')
+    return r
+  }})
+  const {id}=await engine.start('one',event('A'))
+  const check=async()=>{advance(60000);await engine.operate(id,'verify',{});return engine.detail(store.get(id))}
+  await assert.rejects(check(),{status:409})
+  await engine.message(id,'tomorrow morning')
+  await engine.message(id,'yes')
+  const original=store.get(id).messages
+  for(let i=0;i<3;i++) {
+    const read=await check()
+    assert.equal(read.bookingCheck.status,'unavailable')
+    assert.equal(read.status,'resolved')
+  }
+  const flagged=await check()
+  assert.equal(flagged.bookingCheck.status,'different')
+  assert.equal(flagged.bookingCheck.slot,'evening')
+  assert.deepEqual(flagged.acceptedSlot,accepted)
+  assert.equal(flagged.status,'failed')
+  assert.equal(flagged.retryable,false)
+  const queue=()=>engine.list('one',{status:'attention'})
+  assert.equal(queue().items[0].id,id)
+  assert.equal(queue().metrics.rescued,0)
+  assert.equal(queue().metrics.resolved,0)
+  await assert.rejects(engine.operate(id,'retry',{}),{status:409})
+  assert.equal((await check()).bookingCheck.status,'unavailable')
+  assert.equal(queue().total,1,'an outage cannot clear a discrepancy')
+  const restored=await check()
+  assert.equal(restored.bookingCheck.status,'match')
+  assert.equal(restored.status,'resolved')
+  assert.equal(queue().total,0)
+  assert.equal(queue().metrics.rescued,1)
+  assert.deepEqual(restored.messages,original)
+  assert.doesNotMatch(JSON.stringify(restored),/private/i)
+  assert.equal(calls.length,1)
+  assert.equal(snapshots.length,0)
+  await engine.start('one',event('A',2))
+  assert.equal(engine.detail(store.get(id)).canVerify,false)
+  await assert.rejects(check(),{status:409})
+})

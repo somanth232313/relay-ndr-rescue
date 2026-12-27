@@ -143,5 +143,8 @@ export class Store extends Records {
     this.db.exec('CREATE TABLE IF NOT EXISTS demo_writes(id TEXT PRIMARY KEY, action TEXT)')
     return this.db.prepare('INSERT OR IGNORE INTO demo_writes VALUES (?,?)').run(id,type).changes
   }
+  demoReceipt(id) {
+    return this.db.prepare('SELECT action FROM demo_writes WHERE id=?').get(id)?.action
+  }
   close() { this.db.close() }
 }

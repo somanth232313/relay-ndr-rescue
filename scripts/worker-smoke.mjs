@@ -45,6 +45,10 @@ try {
   const drill=await call('/api/ops/drill',{})
   const done=await call('/api/ops/'+drill.id+'/message',{text:'Yes, correct'})
   assert.deepEqual(done.simulation,{attempts:2,effects:1})
+  const verified=await call('/api/ops/'+drill.id+'/verify',{})
+  assert.equal(verified.bookingCheck.status,'match')
+  assert.equal(verified.bookingCheck.slot,done.acceptedSlot.slot)
+  assert.equal(verified.bookingCheck.date,done.acceptedSlot.date)
   const root='/api/eval/conversations'
   const {conversation_id}=await call(root,{awb:'TEST',tms_api_key:key})
   const path=root+'/'+conversation_id+'/messages'

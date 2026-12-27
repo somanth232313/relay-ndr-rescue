@@ -11,7 +11,7 @@ export function needsReply(c) {
 // Keep unsynced opt-outs and uncertain writes ahead of ordinary desk work.
 export function priority(c) {
   if (c.job?.action.type==='opt_out') return 5
-  if (c.job || c.interrupted) return 4
+  if (c.job || c.interrupted || c.bookingIssue) return 4
   if (c.status!=='human') return 0
   if (needsReply(c)) return 3
   return c.messages.at(-1)?.role==='human' ? 1 : 2

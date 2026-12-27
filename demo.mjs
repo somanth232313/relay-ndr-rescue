@@ -8,14 +8,20 @@ const reasons=['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTOME
 const cities=['Bengaluru','Mumbai','Chennai','Pune','Delhi','Lucknow','Hyderabad','Patna']
 
 export function demoClient(store,{scope,onAttempt,canWrite,simulateLoss,now=Date.now}={}) {
+  // Keep just the courier's accepted slot. Never put address text in a demo receipt.
+  const courierRecord=(type,payload)=>type==='reattempt' ? JSON.stringify({date:payload.date,slot:payload.slot}) : type
   return {
+    async shipment(awb,id) {
+      const saved=store.demoReceipt(id)
+      return {awb,next_attempt:saved?.startsWith('{') ? JSON.parse(saved) : null}
+    },
     async checkPin(pin) {
       // Demonstration coverage only. Never used in the remote sandbox.
       return /^(?:11|22|40|41|50|56|60|64|80)\d{4}$/.test(pin)
     },
     async write(event,action,id) {
       if(!simulateLoss || action.type==='opt_out') {
-        store.demoWrite(id,action.type)
+        store.demoWrite(id,courierRecord(action.type,action))
         return {status:200}
       }
       // Keep the actual transport and retry loop. Only the courier is local.
@@ -23,7 +29,7 @@ export function demoClient(store,{scope,onAttempt,canWrite,simulateLoss,now=Date
       const transport=new TMS({key:scope,onAttempt,canWrite,
         clock:{now,sleep:ms=>new Promise(resolve=>setTimeout(resolve,ms))},
         fetchImpl:async (_url,request)=>{
-          const changes=store.demoWrite(request.headers['Idempotency-Key'],action.type)
+          const changes=store.demoWrite(request.headers['Idempotency-Key'],courierRecord(action.type,JSON.parse(request.body)))
           effects+=changes
           if(changes) throw Error('Simulated loss after commit')
           return Response.json({ok:true})
