@@ -15,24 +15,28 @@ const reasons = {
 const languages = {en: 'English', hi: 'हिन्दी', hinglish: 'Hinglish', ta: 'தமிழ்'};
 const chatCopy = {
   en: {
+    slots: ['morning', 'afternoon', 'evening'], support: 'Talk to an agent', locale: 'en-IN',
     stale: 'New messages arrived. Review them before sending.', keep: 'Keep draft',
     you: 'You', agent: 'Relay agent', human: 'Delivery team', today: 'Today', message: 'Type a message…', send: 'Send message',
     stop: 'Send STOP to opt out', blocked: 'Messaging disabled', closed: 'Conversation closed', failed: 'Delivery update needs review',
     statuses
   },
   hi: {
+    slots: ['सुबह', 'दोपहर', 'शाम'], support: 'इंसान से बात करनी है', locale: 'hi-IN',
     stale: 'नए संदेश आए हैं। भेजने से पहले इन्हें पढ़ें।', keep: 'यही जवाब रखें',
     you: 'आप', agent: 'Relay सहायक', human: 'डिलीवरी टीम', today: 'आज', message: 'संदेश लिखें…', send: 'संदेश भेजें',
     stop: 'संदेश बंद करने के लिए STOP भेजें', blocked: 'संदेश बंद हैं', closed: 'बातचीत समाप्त हुई', failed: 'डिलीवरी टीम जाँच करेगी',
     statuses: {waiting:'जवाब का इंतज़ार', human:'डिलीवरी टीम', resolved:'समाधान हुआ', closed:'समाप्त', failed:'जाँच बाकी', opted_out:'संदेश बंद', suppressed:'संदेश बंद'}
   },
   ta: {
+    slots: ['காலை', 'மதியம்', 'மாலை'], support: 'உதவியாளர் வேண்டும்', locale: 'ta-IN',
     stale: 'புதிய செய்திகள் வந்துள்ளன. அனுப்பும் முன் படிக்கவும்.', keep: 'வரைவை வைத்திரு',
     you: 'நீங்கள்', agent: 'Relay உதவியாளர்', human: 'விநியோகக் குழு', today: 'இன்று', message: 'செய்தியை எழுதவும்…', send: 'செய்தியை அனுப்பவும்',
     stop: 'செய்திகளை நிறுத்த STOP அனுப்பவும்', blocked: 'செய்திகள் நிறுத்தப்பட்டன', closed: 'உரையாடல் முடிந்தது', failed: 'விநியோகக் குழு சரிபார்க்கும்',
     statuses: {waiting:'பதிலுக்காகக் காத்திருக்கிறோம்', human:'விநியோகக் குழு', resolved:'தீர்க்கப்பட்டது', closed:'முடிந்தது', failed:'சரிபார்ப்பு', opted_out:'நிறுத்தப்பட்டது', suppressed:'நிறுத்தப்பட்டது'}
   },
   hinglish: {
+    slots: ['subah', 'dopahar', 'shaam'], support: 'Operator se baat karni hai', locale: 'en-IN',
     stale: 'Naye messages aaye hain. Bhejne se pehle padh lein.', keep: 'Draft rakhein',
     you: 'Aap', agent: 'Relay agent', human: 'Delivery team', today: 'Aaj', message: 'Message likhein…', send: 'Message bhejein',
     stop: 'Messages band karne ke liye STOP bhejein', blocked: 'Messages band hain', closed: 'Chat band hai', failed: 'Delivery team check karegi',
@@ -354,21 +358,40 @@ function renderThread(d) {
   renderMessages(d, switched);
 }
 
-// Suggestions only fill the demo customer's draft. Nothing is sent until Submit.
+// Suggestions fill the draft, never submit it. A date plus a slot takes one turn.
 function suggestions(d) {
-  if (standalone || list.mode !== 'demo' || d.status !== 'waiting') return [];
+  if (d.status !== 'waiting' || (!standalone && list.mode !== 'demo')) return [];
   const [yes, no, tomorrow, later, online, cancel] = ({
     en: ['Yes, correct', 'No', 'Tomorrow morning', 'Day after tomorrow afternoon', 'Pay online', 'Cancel it'],
     hi: ['हाँ, सही है', 'नहीं', 'कल सुबह', 'परसों दोपहर', 'ऑनलाइन भुगतान', 'रद्द कर दें'],
     hinglish: ['Haan sahi hai', 'Nahi', 'Kal subah', 'Parso dopahar', 'Online karna hai', 'Wapas bhejo'],
     ta: ['ஆம், சரி', 'இல்லை', 'நாளை காலை', 'நாளை மறுநாள் மதியம்', 'ஆன்லைன்', 'ரத்து']
   })[d.lang] || [];
+  if (standalone) {
+    const copy = copyFor(d);
+    const {confirm, slots, days, pay} = d.choices || {};
+    if (confirm) return [yes, no];
+    const draft = drafts.get(draftId())?.text || '';
+    if (slots && !days) return copy.slots;
+    if (slots && days?.includes(draft)) return copy.slots.map(slot => draft + ' ' + slot);
+    if (draft) return [];
+    return [...(pay ? [online] : []), ...(days || []), copy.support];
+  }
   if (d.simulation && d.lang === 'en' && d.pending?.slot === 'evening') return [yes, 'No, morning instead', no];
   if (d.pending) return [yes, no].filter(Boolean);
   const sunday = new Date(Date.now() + 330 * 60000 + 86400000).getUTCDay() === 0;
   const slot = sunday ? later : tomorrow;
   if (d.reason === 'ADDRESS_ISSUE') return ['Flat 7, Park Road, near SBI ATM, PIN 560038'];
   return [slot, d.reason === 'COD_NOT_READY' ? online : cancel].filter(Boolean);
+}
+
+function suggestionButton(s, d) {
+  let label = s;
+  if (standalone && d.choices?.days?.includes(s.slice(0, 10))) {
+    label = s.length > 10 ? s.slice(11) : new Date(s).toLocaleDateString(copyFor(d).locale,
+      {timeZone:'Asia/Kolkata', weekday:'short', day:'numeric', month:'short'});
+  }
+  return `<button type="button" data-suggestion="${esc(s)}" class="truncate">${esc(label)}</button>`;
 }
 
 function renderComposer() {
@@ -387,8 +410,7 @@ function renderComposer() {
   const stale = !closed && saved && saved.seen !== d.messages.length;
   const chips = suggestions(d);
   $('suggest').hidden = !stale && !chips.length;
-  replace($('suggest'), stale ? `<span role="status">${copy.stale}</span><button type="button" id="review-draft">${copy.keep}</button>` : chips.map(s =>
-    `<button type="button" data-suggestion="${esc(s)}" class="truncate">${esc(s)}</button>`).join(''));
+  replace($('suggest'), stale ? `<span role="status">${copy.stale}</span><button type="button" id="review-draft">${copy.keep}</button>` : chips.map(s => suggestionButton(s, d)).join(''));
   $('locked').hidden = !closed;
   const blocked = ['opted_out','suppressed'].includes(d.status);
   const locked = !standalone && d.status === 'opted_out' && d.retryable ? 'Messaging disabled · Retry opt-out sync in shipment details' :
@@ -413,9 +435,10 @@ function rememberDraft() {
     drafts.set(draftId(), {text, seen});
   } else {
     drafts.delete(draftId());
-    if ($('review-draft')) renderComposer();
+    if (!standalone && $('review-draft')) renderComposer();
   }
   $('send').disabled = busy || !text.trim();
+  if (standalone && !busy) renderComposer();
 }
 
 function showEmpty() {

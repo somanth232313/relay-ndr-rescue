@@ -90,8 +90,7 @@ export function createApp(store,env={},options={},runtime={}) {
         const c=store.get(chat[1])
         requireThat(c && (scope===c.scope || same(h.get('Authorization'),'Bearer '+engine.token(c))),404,missing)
         if(post) await engine.message(c.id,body.text,body.seen)
-        const {awb,brand,status,messages,lang}=engine.detail(store.get(c.id))
-        return json({awb,brand,status,messages,lang})
+        return json(engine.chat(store.get(c.id)))
       }
       if(!path.startsWith('/api/ops')) unknown()
       if (!desk && !token) {

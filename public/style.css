@@ -303,6 +303,8 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(-
 .standalone .status::before { flex-shrink: 0; }
 .standalone .avatar { font-size: 13px; height: 38px; width: 38px; font-weight: 650; border-radius: 50%; }
 .standalone #send { border-radius: 50%; }
+.standalone #suggest { gap: 7px; flex-wrap: wrap; }
+.standalone #suggest button { min-height: 36px; white-space: normal; }
 .standalone #input-bar { border-radius: 25px; padding-left: 9px; }
 @media (max-width: 780px) {
   .standalone #workspace { max-width: none; padding: 0; }

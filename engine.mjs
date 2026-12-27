@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto'
 import {respond, notice, isOptOut, containsPaymentSecret} from './agent.mjs'
 import {TMS} from './tms.mjs'
 import {needsReply} from './records.mjs'
+import {eligibleDates,today,validDate} from './schedule.mjs'
 
 const actions = ['reattempt','address_update','prepaid','rto']
 const allowed = (values, choices) => Array.isArray(values) && values.every(x=>choices.includes(x))
@@ -100,6 +101,26 @@ export class Engine {
     const row=this.store.caseScope(id)
     requireThat(row,404,'Unknown conversation')
     return this.serial(shipmentLock(row.scope,row.awb),()=>fn(this.store.get(id)))
+  }
+  // Return only the customer's chat. Shortcuts create ordinary text drafts.
+  // The agent revalidates the date, consent and current policy on submission.
+  chat(c) {
+    const {event:{awb,brand,reason_code},status,messages,state:{lang,pending,schedule,address}}=c
+    const view={awb,brand,status,messages,lang}
+    if (status!=='waiting') return view
+    const policy=this.store.policy(c)
+    if (!policy.languages.includes(lang)) return view
+    const allowed=type=>policy.allowedActions.includes(type)
+    const base=today(this.now())
+    if (pending && (!pending.date || validDate(pending.date,base))) {
+      if (allowed(pending.type)) view.choices={confirm:true}
+    } else if (!address && (reason_code!=='ADDRESS_ISSUE' || schedule)) {
+      const days=allowed('reattempt')?eligibleDates(base).filter(d=>d>base):[]
+      const pay=reason_code==='COD_NOT_READY' && allowed('prepaid') && !schedule
+      if (schedule?.date && validDate(schedule.date,base) && allowed('reattempt')) view.choices={slots:true}
+      else view.choices={days, pay, slots:!schedule?.slot}
+    }
+    return view
   }
   detail(c) {
     const shipmentHistory=this.store.shipment(c.scope,c.event.awb,c.id).map(other=>{

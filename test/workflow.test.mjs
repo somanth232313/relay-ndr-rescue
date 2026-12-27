@@ -240,3 +240,45 @@ test('a stale operator reply requires review, while timeline-only policy changes
   await engine.operate(id,'reply',draft)
   assert.equal(db.get(id).messages.at(-1).text,draft.text)
 })
+
+test('customer shortcuts share the IST calendar, carry no desk fields and respect takeover and brand policy',async t=>{
+  const db=store(t)
+  const {handle}=createApp(db,{}, {now:()=>Date.parse('2026-12-26T11:00:00+05:30')})
+  const request=api(handle)
+  const res=await handle(new Request('http://relay/api/ops'))
+  const auth={Cookie:res.headers.get('Set-Cookie').split(';')[0]}
+  for(const [lang,slot,yes,human] of [
+    ['hi','सुबह','हाँ, सही है','इंसान से बात करनी है'],
+    ['hinglish','subah','Haan sahi hai','Operator se baat karni hai'],
+    ['ta','காலை','ஆம், சரி','உதவியாளர் வேண்டும்'],
+    ['en','morning','Yes, correct','Talk to an agent']
+  ]) {
+    const create=()=>request('/api/ops/new',{brand:'Wakefit',reason:'CUSTOMER_NOT_REACHABLE',lang},auth)
+    const d=await create()
+    const path='/api/chat/'+d.id, bearer={Authorization:'Bearer '+d.chatToken}
+    const start=await request(path,null,bearer)
+    assert.deepEqual(Object.keys(start).sort(),['awb','brand','choices','lang','messages','status'])
+    assert.deepEqual(start.choices.days,['2026-12-28','2026-12-29'])
+    const text=start.choices.days[0]+' '+slot
+    const proposal=await request(path,{text,seen:start.messages.length},bearer)
+    assert.equal(proposal.lang,lang)
+    assert.equal(proposal.status,'waiting')
+    assert.deepEqual(proposal.choices,{confirm:true})
+    assert.equal(db.get(d.id).outcome,undefined)
+    const closed=await request(path,{text:yes,seen:proposal.messages.length},bearer)
+    assert.equal(closed.status,'resolved')
+    assert.ok(!closed.choices)
+    assert.deepEqual(db.get(d.id).acceptedSlot,{date:'2026-12-28',slot:'morning'})
+    const other=await create()
+    const transfer=await request('/api/chat/'+other.id,{text:human},auth)
+    assert.equal(transfer.status,'human')
+    assert.ok(!transfer.choices)
+  }
+  const d=await request('/api/ops/new',{brand:'Wakefit',reason:'COD_NOT_READY',lang:'en'},auth)
+  const path='/api/chat/'+d.id
+  assert.equal((await request(path,null,auth)).choices.pay,true)
+  await request('/api/ops/'+d.id+'/policy',{...d.policy,allowedActions:[]},auth)
+  const restricted=await request(path,null,auth)
+  assert.equal(restricted.choices.pay,false)
+  assert.deepEqual(restricted.choices.days,[])
+})

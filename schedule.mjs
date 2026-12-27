@@ -5,8 +5,8 @@ const addDays = (date, n) => new Date(Date.parse(date) + n * day).toISOString().
 const weekday = date => new Date(date).getUTCDay()
 export const validDate = (date, base) => date >= base && date <= addDays(base, 3) &&
   Number.isFinite(Date.parse(date)) && addDays(date, 0) === date && weekday(date) !== 0
-export const dateChoices = (base, copy) => copy.invalidDate + '\n' +
-  [0,1,2,3].map(n=>addDays(base,n)).filter(d=>validDate(d,base)).join(' · ')
+export const eligibleDates = base => [0,1,2,3].map(n=>addDays(base,n)).filter(d=>validDate(d,base))
+export const dateChoices = (base, copy) => copy.invalidDate + '\n' + eligibleDates(base).join(' · ')
 const pad = n => String(n).padStart(2, '0')
 const weekdayNames = [
   /\b(?:sun(?:day)?|ravivar)\b|रविवार|इतवार|ஞாயிறு|ஞாயிற்று/,
