@@ -41,7 +41,7 @@ function streetValue(body) {
   const prefix=body.match(/^[^\d]{1,160}?(?=(?:(?:flat|house|plot|unit|apartment|मकान|फ्लैट|फ़्लैट|வீட்டு|வீடு|பிளாட்)\s+(?:no\.? )?)?\d)/iu)?.[0]
   if(prefix) {
     const intro=/\b(?:address|pata|delivery)\b|पता|मकान|घर का नंबर|முகவரி|அட்ரஸ்/iu.test(prefix)
-    const request=/\b(?:update|change|new|naya|sahi|correct|wrong|fix|old|modify|please|pls)\b|पता|लिख|बदल|सही|மாத்த|திருத்த|புதிய|புது|சரி|தவறு/iu.test(prefix)
+    const request=/\b(?:update|change|new|naya|sahi|correct|wrong|fix|old|modify|please|pls)\b|पता|लिख|बदल|सही|மாத்த|மாற்ற|திருத்த|புதிய|புது|சரி|தவறு/iu.test(prefix)
     const boundary=/[.,।?:]\s*$|(?:^|[.।?]\s*)(?:it'?s|it is|(?:new |correct |delivery )?address|(?:सही |नया )?पता(?: है)?|(?:புதிய |புது |சரியான )?முகவரி|அட்ரஸ்)\s+$/iu.test(prefix)
     const unit=/\b(?:no|st|flat|apt|house|plot|nr|dr|blk|unit|block)\.?\s*$/iu.test(prefix)
     if (intro && !unit && ((boundary && request) || /[.।?]\s*(?:address|it'?s|it is)\s+$/iu.test(prefix))) {
