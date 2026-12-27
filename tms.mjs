@@ -129,9 +129,10 @@ export class TMS {
   #clock
   #fetch
   #timeout
+  #canWrite
 
   constructor({ key, bucket, baseUrl = SANDBOX, onAttempt = () => {}, clock = systemClock,
-    fetchImpl = globalThis.fetch, timeoutMs = 8000 }) {
+    fetchImpl = globalThis.fetch, timeoutMs = 8000, canWrite = () => true }) {
     requireField(token(key, 1024))
     const url = URL.parse(baseUrl)
     requireField(url && !url.username && !url.password && !url.search && !url.hash &&
@@ -145,6 +146,7 @@ export class TMS {
     this.#clock = clock
     this.#fetch = fetchImpl.bind(globalThis)
     this.#timeout = timeoutMs
+    this.#canWrite = canWrite
     if (quotas.size >= 128) TMS.prune(clock.now())
   }
 
@@ -167,6 +169,9 @@ export class TMS {
     for (let attempt = 1; ; attempt++) {
       // Reserve capacity for confirmations and opt-outs during a long sync.
       const bucket = await reserve(this.#quota, this.#clock, operation === 'list' ? 25 : 30, this.#shared)
+      // A sibling chat may have received STOP during a quota wait or retry backoff.
+      // Check immediately before sending. A skipped call is not a transport attempt.
+      if (write && operation!=='opt_out' && !this.#canWrite()) throw new TMSError('Contact suppressed',409)
       let hint = 0
       let status = 0
       let error

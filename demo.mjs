@@ -7,7 +7,7 @@ const brands=['Wakefit','Plum','boAt','Bewakoof','Mamaearth','Snitch','Sugar Cos
 const reasons=['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTOMER_REFUSED','FUTURE_DELIVERY_REQUESTED']
 const cities=['Bengaluru','Mumbai','Chennai','Pune','Delhi','Lucknow','Hyderabad','Patna']
 
-export function demoClient(store,{scope,onAttempt,simulateLoss,now=Date.now}={}) {
+export function demoClient(store,{scope,onAttempt,canWrite,simulateLoss,now=Date.now}={}) {
   return {
     async checkPin(pin) {
       // Demonstration coverage only. Never used in the remote sandbox.
@@ -20,7 +20,7 @@ export function demoClient(store,{scope,onAttempt,simulateLoss,now=Date.now}={})
       }
       // Keep the actual transport and retry loop. Only the courier is local.
       let effects=0
-      const transport=new TMS({key:scope,onAttempt,
+      const transport=new TMS({key:scope,onAttempt,canWrite,
         clock:{now,sleep:ms=>new Promise(resolve=>setTimeout(resolve,ms))},
         fetchImpl:async (_url,request)=>{
           const changes=store.demoWrite(request.headers['Idempotency-Key'],action.type)

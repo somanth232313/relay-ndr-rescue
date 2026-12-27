@@ -9,11 +9,11 @@ const iso = t => new Date(t).toISOString()
 const output = messages => messages.map(text=>({text}))
 const shipmentLock = (scope,awb) => JSON.stringify([scope,awb])
 
-function interrupt(c) {
+function interrupt(c,reason='unconfirmed') {
   if (!c.job) return
   c.interrupted=c.job
   c.job=null
-  record(c,'review',c.interrupted.action.type+' unconfirmed · reconcile with dispatch · ref '+c.interrupted.id.slice(0,10))
+  record(c,'review',c.interrupted.action.type+' '+reason+' · reconcile with dispatch · ref '+c.interrupted.id.slice(0,10))
 }
 
 function restrictedReply(text) {
@@ -74,6 +74,7 @@ export class Engine {
     this.handoff=handoff
     this.sync={lastAt:null,error:null}
     this.locks=new Map()
+    this.incomingStops=new Set()
   }
 
   async serial(id,fn) {
@@ -103,8 +104,10 @@ export class Engine {
     return {...result,items:result.items.map(summarize),mode:demo?'demo':'sandbox',
       sync:demo?{lastAt:null,error:null}:this.sync}
   }
+  stopping(c) { return this.incomingStops.has(c.id) || this.store.blocked(c) }
   remote(c) {
-    return this.client({key:c.key,scope:c.scope,simulateLoss:!!c.simulation,now:this.now,onAttempt:({operation,attempt,status})=>{
+    return this.client({key:c.key,scope:c.scope,simulateLoss:!!c.simulation,now:this.now,
+      canWrite:()=>!this.stopping(c),onAttempt:({operation,attempt,status})=>{
       c.updated=this.now()
       record(c,'transport',operation+' · try '+attempt+' · status '+status)
     }})
@@ -205,70 +208,77 @@ export class Engine {
 
   async message(id,text) {
     requireThat(typeof text==='string' && text.trim().length && text.length<=1500,400,'Enter 1–1500 characters')
-    return this.withCase(id,async c=>{
-      if (this.store.blocked(c)) return []
-      const stop=isOptOut(text)
-      if (!stop && !['waiting','human'].includes(c.status)) return []
-      requireThat(stop || c.messages.length<250,409,'Conversation limit reached')
-      c.updated=this.now()
-      c.due=null
-      c.replied=true
-      say(c,'customer',containsPaymentSecret(text)?'[Sensitive details withheld]':text.trim())
-      if (c.status==='human' && !stop) { this.store.save(c); return [] }
-      const policy=this.store.policy(c)
-      const checkPin=async pin=>{
-        const valid=await this.remote(c).checkPin(pin)
-        record(c,'pincode',valid?'PIN serviceable':'PIN rejected')
-        return valid
+    const stop=isOptOut(text)
+    // Signal an in-progress write immediately. Only the serialized handler
+    // commits the block and queues the durable opt-out instruction.
+    if (stop) this.incomingStops.add(id)
+    try { return await this.withCase(id,c=>this.#receive(c,text,stop)) }
+    finally { if (stop) this.incomingStops.delete(id) }
+  }
+
+  async #receive(c,text,stop) {
+    if (this.store.blocked(c) || (!stop && this.incomingStops.has(c.id))) return []
+    if (!stop && !['waiting','human'].includes(c.status)) return []
+    requireThat(stop || c.messages.length<250,409,'Conversation limit reached')
+    c.updated=this.now()
+    c.due=null
+    c.replied=true
+    say(c,'customer',containsPaymentSecret(text)?'[Sensitive details withheld]':text.trim())
+    if (c.status==='human' && !stop) { this.store.save(c); return [] }
+    const policy=this.store.policy(c)
+    const checkPin=async pin=>{
+      const valid=await this.remote(c).checkPin(pin)
+      record(c,'pincode',valid?'PIN serviceable':'PIN rejected')
+      return valid
+    }
+    let result
+    try {
+      result=await respond({event:c.event,state:c.state,text:text.trim(),now:new Date(c.updated),policy,checkPin})
+    } catch {
+      if (stop) result={state:{lang:c.state.lang},action:{type:'opt_out'},messages:[notice(c.state.lang,'opt_out')]}
+      else {
+        record(c,'error','Validation unavailable · no shipment change')
+        result={state:{lang:c.state.lang},action:{type:'handoff'},reason:'Validation unavailable',
+          messages:[notice(c.state.lang,'handoff')]}
       }
-      let result
-      try {
-        result=await respond({event:c.event,state:c.state,text:text.trim(),now:new Date(c.updated),policy,checkPin})
-      } catch {
-        if (stop) result={state:{lang:c.state.lang},action:{type:'opt_out'},messages:[notice(c.state.lang,'opt_out')]}
-        else {
-          record(c,'error','Validation unavailable · no shipment change')
-          result={state:{lang:c.state.lang},action:{type:'handoff'},reason:'Validation unavailable',
-            messages:[notice(c.state.lang,'handoff')]}
-        }
-      }
-      if (this.store.blocked(c)) { this.suppress(c); this.store.save(c); return [] }
-      c.state=result.state
-      const type=result.action?.type
-      c.intent=type
-      if (stop || actions.includes(type)) {
-        const current=this.store.policy(c)
-        if (!stop && (!current.allowedActions.includes(type) || !current.languages.includes(c.state.lang))) {
-          c.status='human'
-          c.handoffReason='Brand rules require review'
-          result.messages=[notice(c.state.lang,'handoff')]
-          record(c,'handoff','Brand policy requires staff review')
-        } else {
-          record(c,stop?'opt_out':'confirmed',stop?'STOP received · contact blocked':'Customer approved '+type)
-          // Commit the immutable command before any attempt. Recovery uses the same ID.
-          if(stop) interrupt(c)
-          c.job={id:this.store.hash('write',c.scope,c.event.ndr_id,c.event.awb,type),action:result.action,
-            messages:result.messages,tries:0}
-          c.status=stop?'opted_out':'failed'
-          c.due=this.now()+minute
-          if (stop) this.store.optOut(c,other=>this.suppress(other))
-          else this.store.save(c)
-          return this.dispatch(c)
-        }
-      } else if (type==='close_politely') {
-        c.status='closed'
-        record(c,'closed','Ended politely · no write')
-      } else if (type==='handoff') {
+    }
+    if (this.store.blocked(c)) { this.suppress(c); this.store.save(c); return [] }
+    if (!stop && this.incomingStops.has(c.id)) { this.store.save(c); return [] }
+    c.state=result.state
+    const type=result.action?.type
+    c.intent=type
+    if (stop || actions.includes(type)) {
+      const current=this.store.policy(c)
+      if (!stop && (!current.allowedActions.includes(type) || !current.languages.includes(c.state.lang))) {
         c.status='human'
-        c.handoffReason=result.reason || c.handoffReason || 'Staff review requested'
-        record(c,'handoff',c.handoffReason)
-      } else if (c.state.pending) record(c,'proposal','Awaiting confirmation · '+c.state.pending.type)
-      else if(c.state.suggestion) record(c,'dialogue','Local intent hint · '+c.state.suggestion.intent+' · clarification only')
-      else record(c,'dialogue',type || 'Collecting details')
-      for(const msg of result.messages) say(c,'agent',msg)
-      this.store.save(c)
-      return output(result.messages)
-    })
+        c.handoffReason='Brand rules require review'
+        result.messages=[notice(c.state.lang,'handoff')]
+        record(c,'handoff','Brand policy requires staff review')
+      } else {
+        record(c,stop?'opt_out':'confirmed',stop?'STOP received · contact blocked':'Customer approved '+type)
+        // Commit the immutable command before any attempt. Recovery uses the same ID.
+        if(stop) interrupt(c)
+        c.job={id:this.store.hash('write',c.scope,c.event.ndr_id,c.event.awb,type),action:result.action,
+          messages:result.messages,tries:0}
+        c.status=stop?'opted_out':'failed'
+        c.due=this.now()+minute
+        if (stop) this.store.optOut(c,other=>this.suppress(other))
+        else this.store.save(c)
+        return this.dispatch(c)
+      }
+    } else if (type==='close_politely') {
+      c.status='closed'
+      record(c,'closed','Ended politely · no write')
+    } else if (type==='handoff') {
+      c.status='human'
+      c.handoffReason=result.reason || c.handoffReason || 'Staff review requested'
+      record(c,'handoff',c.handoffReason)
+    } else if (c.state.pending) record(c,'proposal','Awaiting confirmation · '+c.state.pending.type)
+    else if(c.state.suggestion) record(c,'dialogue','Local intent hint · '+c.state.suggestion.intent+' · clarification only')
+    else record(c,'dialogue',type || 'Collecting details')
+    for(const msg of result.messages) say(c,'agent',msg)
+    this.store.save(c)
+    return output(result.messages)
   }
 
   async dispatch(c) {
@@ -288,6 +298,16 @@ export class Engine {
     try {
       const receipt=await this.remote(c).write(c.event,job.action,job.id)
       c.updated=this.now()
+      if (!stop && this.stopping(c)) {
+        // A POST already on the wire cannot be retracted. Keep the receipt
+        // for dispatch reconciliation and do not count this as a rescue.
+        record(c,'write',type+' accepted during opt-out · '+receipt.status+' · ref '+job.id.slice(0,10))
+        interrupt(c,'accepted during opt-out')
+        c.due=null
+        if (this.store.blocked(c)) this.suppress(c)
+        this.store.save(c)
+        return []
+      }
       if(c.simulation && !stop) {
         c.simulation={attempts:receipt.attempts,effects:receipt.effects}
         record(c,'simulation',receipt.attempts+' requests · '+receipt.effects+' new courier records')
@@ -308,7 +328,7 @@ export class Engine {
       const retry=error.retryable !== false && (stop || job.tries<4)
       c.due=retry ? c.updated+Math.min(60,2**job.tries)*minute : null
       record(c,'error',type+' unconfirmed · '+(retry?'retry queued':'review required')+' · ref '+job.id.slice(0,10))
-      if (job.tries===1 && !stop && !this.store.blocked(c)) replies=[notice(c.state.lang,'error')]
+      if (job.tries===1 && !stop && !this.stopping(c)) replies=[notice(c.state.lang,'error')]
       if (stop && job.tries===1) replies=job.messages
     }
     if (!stop && this.store.blocked(c)) this.suppress(c)
@@ -320,7 +340,7 @@ export class Engine {
   async tick() {
     for (const {id} of this.store.due(this.now())) {
       await this.withCase(id,async c=>{
-        if (!c || c.due==null || c.due>this.now()) return
+        if (!c || c.due==null || c.due>this.now() || this.incomingStops.has(id)) return
         if (c.job) return this.dispatch(c)
         c.updated=this.now()
         if (this.store.blocked(c)) this.suppress(c)
