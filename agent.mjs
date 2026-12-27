@@ -1,5 +1,7 @@
 import { phrases } from './languages.mjs'
 import { predict } from './classifier.mjs'
+import {affirmative,agrees} from './consent.mjs'
+import {today,validDate,dateChoices,requestedDate,requestedSlot} from './schedule.mjs'
 import {normalize,containsPaymentSecret,isOptOut,requestsCall,wrongRecipient} from './contact.mjs'
 export {containsPaymentSecret,isOptOut}
 
@@ -18,88 +20,6 @@ function language(s, previous) {
   if (/\b(?:hinglish|aaj|kal|kall|parso+n?|suba+h?|saver[ea]|dope?h[ar]+|dopahar|sha+m|kaun|sahi|kya|kyu+n?|chahiye|chaahiye|mujhe|mera|nahi+n?|nhi|hai+n?|thee?k|thik|haan?|hanji|karo|karna|karta|bhej\w*|wapas|lunga|batao|ghar|galat|bekaar|paisa|paas|bhaiya)\b/.test(s)) return 'hinglish'
   if (/\b(?:please|can|will|want|i|today|tomorrow|deliver|send|you|it|the|is|morning|afternoon|evening|don'?t|never|my|correct|yes|confirm)\b/.test(s)) return 'en'
   return previous
-}
-
-// Convert to IST civil dates once. Slot dates carry no time zone or server-local DST.
-const day = 86_400_000
-const today = now => new Date(+new Date(now) + 330 * 60_000).toISOString().slice(0, 10)
-const addDays = (date, n) => new Date(Date.parse(date) + n * day).toISOString().slice(0, 10)
-const weekday = date => new Date(date).getUTCDay()
-const validDate = (date, base) => date >= base && date <= addDays(base, 3) &&
-  Number.isFinite(Date.parse(date)) && addDays(date, 0) === date && weekday(date) !== 0
-const dateChoices = (base, copy) => copy.invalidDate + '\n' +
-  [0,1,2,3].map(n=>addDays(base,n)).filter(d=>validDate(d,base)).join(' · ')
-const pad = n => String(n).padStart(2, '0')
-const weekdayNames = [
-  /\b(?:sun(?:day)?|ravivar)\b|रविवार|इतवार|ஞாயிறு|ஞாயிற்று/,
-  /\b(?:mon(?:day)?|somvar)\b|सोमवार|திங்கள்/,
-  /\b(?:tue(?:sday)?|mangalvar)\b|मंगलवार|செவ்வாய்/,
-  /\b(?:wed(?:nesday)?|budhvar)\b|बुधवार|புதன்/,
-  /\b(?:thu(?:rsday)?|guruvar)\b|गुरुवार|बृहस्पतिवार|வியாழ/,
-  /\b(?:fri(?:day)?|shukravar)\b|शुक्रवार|வெள்ளி/,
-  /\b(?:sat(?:urday)?|shanivar)\b|शनिवार|சனி/
-]
-
-const monthNames = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
-const regionalMonths = [
-  /जनवरी|ஜனவரி/,/फरवरी|फ़रवरी|பிப்ரவரி/,/मार्च|மார்ச்/,/अप्रैल|ஏப்ரல்/,
-  /मई|மே/,/जून|ஜூன்/,/जुलाई|ஜூலை/,/अगस्त|ஆகஸ்ட்/,
-  /सितंबर|सितम्बर|செப்டம்பர்/,/अक्टूबर|அக்டूबर|அக்டோபர்/,/नवंबर|नवम्बर|நவம்பர்/,/दिसंबर|दिसम्बर|டிசம்பர்/
-].map(pattern => new RegExp(String.raw`(?:^|\s)(?:(\d\d?)\s+)?(?:${pattern.source})(?:\s+(\d\d?)(?!\d))?(?:\s+(\d{4}))?(?![\p{L}\p{M}\d])`,'gu'))
-
-function requestedDate(s, base) {
-  // Each reference must resolve to the same civil day. Never prefer one
-  // arbitrary match from a sentence like "Thursday, tomorrow morning".
-  if (/\b(?:(?:next|last) (?:week|month)|yesterday)\b|अगले हफ्ते|அடுத்த வாரம்/.test(s)) return 'invalid'
-  const dates = new Set()
-  function calendar(d, m, year) {
-    const month = pad(m)
-    const rollover = month === '01' && base.slice(5,7) === '12'
-    dates.add([year ?? Number(base.slice(0,4)) + Number(rollover), month, pad(d)].join('-'))
-  }
-  const named = /\b(?:(\d\d?)(?:st|nd|rd|th)?\s+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b(?:\s+(\d\d?)(?:st|nd|rd|th)?)?(?:,?\s+(\d{4}))?\b/g
-  for (const [,before,month,after,year] of s.matchAll(named)) {
-    if (before && after) return 'invalid'
-    if (before || after) calendar(before ?? after, monthNames.indexOf(month.slice(0,3))+1, year)
-  }
-  for (const [index,ref] of regionalMonths.entries()) {
-    for (const [,before,after,year] of s.matchAll(ref)) {
-      if(before && after) return 'invalid'
-      if(before||after) calendar(before??after,index+1,year)
-    }
-  }
-  const numeric = /\b(?:(\d{4})-(\d\d?)-(\d\d?)|(\d\d?)[/-](\d\d?)(?:[/-](\d{2,4}))?)\b/g
-  for (const [,year,month,d,localDay,localMonth,localYear] of s.matchAll(numeric)) {
-    if (localYear && localYear.length !== 4) return 'invalid'
-    calendar(d ?? localDay, month ?? localMonth, year ?? localYear)
-  }
-  for (const offset of s.matchAll(/\b(?:in|after)\s+(\d+|one|two|three)\s+days?\b|(\d+)\s*(?:din|दिन|நாட்கள்)/g)) {
-    const num = offset[1] ?? offset[2]
-    const n = ({one: 1, two: 2, three: 3})[num] ?? Number(num)
-    dates.add(n <= 3 ? addDays(base, n) : 'invalid')
-  }
-  // Consume compound phrases first so their embedded "tomorrow" is not counted twice.
-  const compound = /\b(?:day after (?:tomo+r+o+w?|tmr+w?)|parso+n?|parsu|naa?lai maru?naa?l)\b|परसों?|நாளை\s*மறுநாள்|நாளைமறுதினம்/g
-  const remaining = s.replace(compound,' ')
-  if (remaining !== s) dates.add(addDays(base, 2))
-  if (/\b(?:tomo+r+o+w?|tmr+w?|tomrw|tomo|kall?|naa?la+i(?:k+u)?)\b|कल|நாளை|நாளைக்கி/.test(remaining)) dates.add(addDays(base, 1))
-  if (/\b(?:today|tonight|this (?:morning|afternoon|evening)|aaj|indru)\b|आज|இன்று|இன்னைக்கு|இன்றைக்கு/.test(s)) dates.add(base)
-  for (const [index,re] of weekdayNames.entries()) {
-    if (!re.test(s)) continue
-    if (/\b(?:next|last)\b/.test(s)) return 'invalid'
-    dates.add(addDays(base, (index - weekday(base) + 7) % 7))
-  }
-  return dates.size > 1 ? 'ambiguous' : dates.values().next().value
-}
-
-const slotNames = [
-  [/\b(?:morning|morn|mrng|suba+h?|subeh|subh|saver[ae]|kaa?lai)\b|सुबह|सवेरे|காலை/, 'morning'],
-  [/\b(?:afternoon|aftrnoon|noon|dopahar|dop?e?har|dopeher|dophar|madhi?yam)\b|दोपहर|दुपहर|மதிய(?:ம்)?|பிற்பகல்/, 'afternoon'],
-  [/\b(?:evening|eve|evng|evn?ing|sha+m|sandhya|maa?lai)\b|शाम|सायं|மாலை|சாயங்கால(?:ம்)?/, 'evening']
-]
-function requestedSlot(s) {
-  const slots = slotNames.filter(([re]) => re.test(s))
-  return slots.length > 1 ? 'ambiguous' : slots[0]?.[1]
 }
 
 const clean = value => value.replace(/^[,;:\s.।-]+|[,;:\s.।-]+$/gu, '')
@@ -211,78 +131,6 @@ function addressFields(text, last = {}, city) {
   return fields
 }
 
-// Match complete replies. Do not authorize a new instruction that merely starts with "yes".
-const confirmation = [
-  /^(?:y(?:es+|ep|eah)?|sure|ok(?:ay)?|correct|i confirm|confirm(?:ed)?|go ahead|do it|that'?s (?:right|correct)|right|sounds good|(?:this|that|it) works(?: for me)?|proceed|👍)$/,
-  /^(?:ha+n?(?:ji)?|ji|bilkul|pakka|confirm hai|(?:bilkul )?sahi(?: hai)?|th(?:ee|i)k(?: hai)?|(?:confirm |pakka )?ka?r ?do|karo|kar (?:dijiye|dena)|kijiye)$/,
-  /^(?:हाँ|हां|जी|बिल्कुल|बिलकुल|सही(?: है)?|ठीक(?: है)?|(?:(?:कन्फर्म|पक्का) )?कर (?:दो|दीजिए|दें)|कीजिए|पक्का)$/,
-  /^(?:ஆம்|ஆமா(?:ம்|ங்க)?|சரி(?:ங்க| தான்)?|சரிதான்|சரியாக (?:இருக்கு|உள்ளது)|உறுதி(?: செய்கிறேன்)?|(?:உறுதி )?(?:செய்யுங்க(?:ள்)?|பண்ணுங்க(?:ள்)?)|செய்யவும்|உறுதிப்படுத்துகிறேன்)$/
-]
-const affirmative = text => confirmation.some(pattern=>pattern.test(text))
-// A repeated instruction can only approve a proposal of the same type.
-// Corrections with new numbers, dates or qualifications must be parsed again.
-const restatement = {
-  reattempt:[
-    /^(?:book (?:it|that slot)|do|(?:send|deliver) (?:it|then))$/,
-    /^(?:usi (?:din|time) (?:bhejo|bhej do)|उसी (?:दिन|समय) भेज(?:ें| दीजिए)|அப்படியே (?:பண்ணுங்க|செய்யுங்கள்))$/u,
-    /^(?:भेजिए|भेज (?:दें|दीजिए)|तय कर (?:दें|दीजिए)|வர(?:ச்)? சொல்லுங்க(?:ள்)?|அனுப்புங்க(?:ள்)?)$/u
-  ],
-  address_update:[
-    /^(?:(?:save|use|update) (?:it|(?:this|that|the) (?:new |corrected )?address)|(?:this|that|the (?:address|second one)) is correct|(?:this is|that(?:'s| is)) (?:the |my )?(?:correct|right) address)$/,
-    /^(?:(?:yehi|yahi|address) sahi hai|(?:yehi|yahi) hai|(?:isi|yahi) address (?:pe|par) bhej(?:na| do)|(?:(?:yehi |yahi |naya )?(?:address|pata) )?(?:update|save) kar(?: do|o| dijiye))$/,
-    /^(?:(?:यही |अब )?पता सही है|(?:यही |यह )?सही पता है|बदल (?:दो|दें|दीजिए)|इसी पते पर भेज (?:दें|दीजिए)|(?:(?:इसे |पता )?(?:सेव|अपडेट) कर|(?:यही )?पता (?:दर्ज कर|बदल)) (?:दें|लीजिए|दीजिए))$/u,
-    /^(?:(?:இதுதான் )?சரியான (?:முகவரி|அட்ரஸ்)|(?:முகவரி|அட்ரஸ்) சரி(?:தான்)?|இந்த முகவரிக்(?:கு|கே) (?:அனுப்புங்கள்|மாற்றுங்க(?:ள்)?)|மாற்றுங்க(?:ள்)?|மாற்றிவிடுங்கள்|(?:(?:இந்த |புதிய )?முகவரியை )?(?:சேமிங்க|சேமிச்சிடுங்க|சேமிக்கவும்))$/u
-  ],
-  prepaid:[
-    /^(?:send|share)(?: me)? (?:it|(?:a |the )?(?:payment |upi )?link)$/,
-    /^(?:(?:(?:payment )?link )?bhej(?:o| do)|(?:(?:पेमेंट |भुगतान का )?लिंक )?भेज (?:दो|दीजिए|दें)|(?:(?:பணம் (?:செலுத்த|கட்ட) )?லிங்க் )?அனுப்ப(?:ுங்க(?:ள்)?|வும்))$/u
-  ],
-  rto:[
-    /^(?:(?:return|cancel) (?:it|the (?:parcel|order))(?: to (?:the )?sender)?|send it back|(?:i )?confirm (?:the )?(?:return|cancellation))$/,
-    /^(?:(?:return|cancel)(?: confirm)? kar(?: do|o)|wapas bhej do)$/,
-    /^(?:(?:इसे )?(?:लौटा|वापस (?:भेज|कर)) (?:दो|दीजिए|दें)|वापस भेजो|वापसी (?:पक्की )?कर (?:दें|दीजिए)|वापस भेजने की पुष्टि करत[ाी] हूँ)$/u,
-    /^(?:திருப்பி அனுப்ப(?:ுங்க(?:ள்)?|வும்)?|ரிட்டர்ன் பண்ண(?:ிடு|ு)ங்க(?:ள்)?)$/u
-  ]
-}
-
-// Only consume a repeated day and slot if both still match in India.
-// Leftover words have to form complete approved phrases for the same action.
-function slotEcho(text,pending,base) {
-  const [date,...rest]=text.replace(/^(?:go ahead with|book|confirm|for|on) /,'').split(' ')
-  const exact=re=>date.match(re)?.[0]===date
-  if (!weekdayNames.some(exact) && !/^(?:திங்கள்|செவ்வாய்|புதன்|வியாழ|வெள்ளி|சனி)க்கிழமை$/u.test(date) &&
-      !/^(?:today|tomorrow|aaj|kal|parso|आज|कल|परसों|இன்று|இன்னைக்கு|நாளை|நாளைக்கு)$/.test(date)) return
-  if (requestedDate(date,base)!==pending.date) return
-  if (/^(?:की|को)$/.test(rest[0])) rest.shift()
-  const slot=rest.shift()?.replace(/யே$/u,'')
-  if (!slotNames.some(([re,k])=>k===pending.slot && slot && slot.match(re)?.[0]===slot)) return
-  return rest.join(' ').replace(/^(?:is |ही |hi |के लिए )/,'')
-}
-
-function agrees(words,pending,base) {
-  if(words.length>80) return false
-  const reply=words.replace(/^please | please$| thanks$| thank you$/g,'').trim()
-    .replace(/^(?:जी (?:हाँ|हां)|(?:हाँ|हां) जी)(?= |$)/u,'हाँ')
-    .replace(/^(?:haa?n ji|ji haa?n)(?= |$)/,'haan')
-  const type=pending?.type
-  if(affirmative(reply) || (type==='reattempt' && reply==='book it')) return true
-  const parts=reply.split(' ')
-  const clause=s=>affirmative(s)||restatement[type]?.some(pattern=>pattern.test(s))
-  // Require an affirmative lead. One or two additional phrases may follow.
-  for (let i=1;i<parts.length;i++) {
-    if(!affirmative(parts.slice(0,i).join(' '))) continue
-    const tail=parts.slice(i).join(' ').replace(/^please /,'')
-    const echo=type==='reattempt' ? slotEcho(tail,pending,base) : undefined
-    if(echo==='') return true
-    const rest=echo??tail
-    if(clause(rest) || (echo && /^की पुष्टि करत[ाी] हूँ$/u.test(rest))) return true
-    const more=rest.split(' ')
-    for(let j=1;j<more.length;j++) {
-      if(clause(more.slice(0,j).join(' ')) && clause(more.slice(j).join(' ').replace(/^please /,''))) return true
-    }
-  }
-  return false
-}
 const negative = /^(?:no|nope|no thanks|not correct|wrong|nah|nahi+n?|nhi|galat|नहीं|गलत|இல்லை|தவறு|👎)$/u
 function missingLandmark(value) {
   const words = value.toLowerCase().replace(/[.,!।:;…?]+/gu, ' ').trim()
