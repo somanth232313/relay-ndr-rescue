@@ -51,6 +51,12 @@ AI prompts. No payment credentials are requested.
 
 ## Public Worker
 
+The Vercel production URL hosts the same web client. Requests to
+`/api/*` and `/healthz` pass through Vercel to this Worker. Chat tokens
+stay in the URL fragment until the client sends an Authorization header.
+The two public URLs share a single D1 backend and depend on its availability.
+No SQLite file, TMS key or encryption key is shipped with the static client.
+
 The hosted demo and grading hooks use the same `app.mjs`, `engine.mjs`,
 `agent.mjs` and `tms.mjs` as Node. The Worker bundles the four UI assets.
 It enables evaluation and has no permanent tenant credential. Each grader

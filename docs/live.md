@@ -61,6 +61,14 @@ Keep the bearer key server-side. Use only synthetic records.
 
 ## Browser and recovery
 
+The [Vercel deployment](https://relay-ndr-rescue-tau.vercel.app/) was checked separately
+on December 27 with `node scripts/browser.mjs --vercel`. A fresh Chrome
+profile completed the correction, retry, record comparison, Tamil chat,
+takeover and STOP flows. A separate customer session using only its bearer
+link updated the original desk. Two anonymous demo sessions remained
+isolated. Both evaluator paths returned the expected JSON validation errors.
+The Vercel check made no additional organizer writes.
+
 Run `node scripts/browser.mjs --live` for a fresh Chrome profile against
 the public demo. It covers filtering, mobile widths, stale confirmations,
 corrected slots, a simulated courier check, operator takeover, Tamil date

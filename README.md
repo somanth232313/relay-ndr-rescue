@@ -1,6 +1,6 @@
 # Relay · NDR recovery desk
 
-[**Open the live desk**](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) · [Five verified sandbox actions](docs/live.md) · [Discovery](docs/discovery.md) · [Architecture](ARCHITECTURE.md) · [Tests](https://github.com/somanth232313/relay-ndr-rescue/actions/workflows/pilot.yml)
+[**Open Relay on Vercel**](https://relay-ndr-rescue-tau.vercel.app/) · [Direct Worker URL](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) · [Five sandbox checks](docs/live.md) · [Discovery](docs/discovery.md) · [Architecture](ARCHITECTURE.md) · [Tests](https://github.com/somanth232313/relay-ndr-rescue/actions/workflows/pilot.yml)
 
 **A customer changes “tomorrow evening” to “morning”. The courier saves the
 booking but the response gets lost. What should the desk trust?**
@@ -134,13 +134,29 @@ accuracy remain the main uncertainties.
 
 ## Deployment
 
-The [public release](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) runs on
-Cloudflare Workers with D1 through Sites. It supports the full demo, anonymous
+The [Vercel desk](https://relay-ndr-rescue-tau.vercel.app/) serves the browser app.
+The [shared API and direct desk](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) run on
+Cloudflare Workers with D1 through Sites. Both URLs support the full demo, anonymous
 customer links and both grading hooks. The public host has no standing TMS
 key or shared operator login. Use the **Node** deployment for the authenticated
 polling desk and full 2,000-event intake. Both use the same HTTP handlers,
 dialogue policy, encrypted records and TMS client. See [runtime differences
 and timer limits](ARCHITECTURE.md#public-worker).
+
+### Vercel
+
+Vercel serves the four files under `public/`. [vercel.json](vercel.json)
+routes customer links to the chat UI and forwards `/api/*` and `/healthz`
+to the same Worker. Keep that origin online. Each hostname gets a separate
+demo cookie. Evaluator requests reach the same tenant store, so use the
+same host throughout a session. No keys are needed on the static host.
+
+For a separate deployment, point both external destinations at your own
+Worker first. Use `vercel link` to select your project. Check
+`vercel deploy --dry --json` for just the four assets and `vercel.json`,
+then run `vercel deploy --prod`. Deploy API changes to the Worker separately.
+Run `node scripts/browser.mjs --vercel` to test this project's public
+Vercel URL with synthetic cases. Use `--live` for the direct Worker URL.
 
 ### Node service
 

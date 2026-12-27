@@ -1,6 +1,7 @@
-// Local by default. --live creates only synthetic cases on Relay's public training desk.
-const live=process.argv.includes('--live')
-const origin='https://relay-ndr-rescue.luxeoatcake16.chatgpt.site'
+// Local by default. Hosted checks create only isolated synthetic demo cases.
+const vercel=process.argv.includes('--vercel')
+const live=vercel || process.argv.includes('--live')
+const origin=vercel ? 'https://relay-ndr-rescue-tau.vercel.app' : 'https://relay-ndr-rescue.luxeoatcake16.chatgpt.site'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
