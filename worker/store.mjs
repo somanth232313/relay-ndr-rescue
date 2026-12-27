@@ -69,6 +69,21 @@ export class Workspace extends Records {
     this.newIds.clear()
     if(release) this.owner=null
   }
+  // A failed lookup still consumes quota. Merge only its budget into the
+  // last committed snapshot so a failed request cannot publish partial edits.
+  async saveBudget() {
+    if(!this.owner || !this.scope.startsWith('tms:')) return
+    const row=await this.db.prepare('SELECT payload FROM workspace WHERE scope=? AND owner=?')
+      .bind(this.scope,this.owner).first()
+    requireThat(row,503,'Workspace changed. Refresh and try again.')
+    const doc=row.payload?this.open({id:this.scope,payload:Buffer.from(row.payload)}):{id:this.scope}
+    if(JSON.stringify(doc.bucket)===JSON.stringify(this.bucket)) return
+    const payload=this.seal({...doc,bucket:this.bucket})
+    const result=await this.db.prepare('UPDATE workspace SET payload=?,owner=NULL,until_ms=0 WHERE scope=? AND owner=?')
+      .bind(new Uint8Array(payload),this.scope,this.owner).run()
+    requireThat(result.meta.changes===1,503,'Workspace changed. Refresh and try again.')
+    this.owner=null
+  }
   async unlock() {
     if(this.owner) await this.db.prepare('UPDATE workspace SET owner=NULL,until_ms=0 WHERE scope=? AND owner=?')
       .bind(this.scope,this.owner).run()

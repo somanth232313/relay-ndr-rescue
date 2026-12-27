@@ -18,7 +18,11 @@ function application(db,key,env,asset,fetchImpl) {
     health:()=>db.prepare('SELECT 1 FROM workspace LIMIT 1').first(),
     async load(options) {
       await store.load(options)
-      if(store.owner && store.due(Date.now()).length) await engine.tick()
+      // A write can cancel overdue work. Let the inbound turn or takeover go first.
+      if(!options.write && store.owner && store.due(Date.now()).length) {
+        await engine.tick()
+        await store.checkpoint(true)
+      }
     }
   })
   return {store,engine,handle}
@@ -26,12 +30,12 @@ function application(db,key,env,asset,fetchImpl) {
 
 // Sweep bounded work even if the customer closed their tab. The same timers
 // also run on workspace access, including the desk's normal refresh cycle.
-async function sweep(db,key,env) {
+async function sweep(db,key,env,fetchImpl,onlyScope) {
   const now=Date.now()
-  const {results}=await db.prepare(`SELECT scope FROM workspace
-    WHERE due<=? AND until_ms<=? ORDER BY due LIMIT 4`).bind(now,now).all()
-  for(const {scope} of results) {
-    const {store,engine}=application(db,key,env)
+  const scopes=onlyScope?[{scope:onlyScope}]:(await db.prepare(`SELECT scope FROM workspace
+    WHERE due<=? AND until_ms<=? ORDER BY due LIMIT 4`).bind(now,now).all()).results
+  for(const {scope} of scopes) {
+    const {store,engine}=application(db,key,env,undefined,fetchImpl)
     try {
       await store.load({scope,write:true})
       await engine.tick()
@@ -60,9 +64,11 @@ export function worker(asset,fetchImpl) {
           request=new Request(request.url,{headers:request.headers,method:'POST',body:Buffer.concat(parts)})
         }
         const response=await handle(request,request.headers.get('CF-Connecting-IP')||'shared')
+        const pending=response.ok && request.method==='POST' && store.owner && store.due(Date.now()).length
         if(response.ok) await store.checkpoint(true)
-        if(request.method==='GET' && new URL(request.url).pathname==='/healthz') {
-          ctx.waitUntil(sweep(db,key,env).catch(()=>console.error('Timer sweep deferred')))
+        else await store.saveBudget()
+        if(pending || (request.method==='GET' && new URL(request.url).pathname==='/healthz')) {
+          ctx.waitUntil(sweep(db,key,env,fetchImpl,pending?store.scope:null).catch(()=>console.error('Timer sweep deferred')))
         }
         return response
       } catch (error) {

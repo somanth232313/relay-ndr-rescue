@@ -41,6 +41,113 @@ function fixture(t,remote) {
   return {request,DB,key,pending}
 }
 
+async function makeDue({DB,key},id) {
+  const store=new Workspace(DB,key)
+  await store.load({id,write:true})
+  const c=store.get(id)
+  c.due=Date.now()-1
+  store.save(c)
+  await store.checkpoint(true)
+}
+
+test('a STOP arriving after a crash interrupts a due courier command before any replay',async t=>{
+  const calls=[]
+  let loseReceipt=false
+  const f=fixture(t,async(url,options)=>{
+    if(options.method==='GET') return Response.json({data:[{awb:'A',ndr_id:'test',brand:'Example',
+      reason_code:'COD_NOT_READY',payment_mode:'COD'}]})
+    const action=new URL(url).pathname.split('/').at(-1)
+    calls.push(action)
+    if(calls.length===1) loseReceipt=true
+    return Response.json({ok:true})
+  })
+  const batch=f.DB.batch.bind(f.DB)
+  f.DB.batch=statements=>{
+    if(loseReceipt) { loseReceipt=false; throw Error('crash after courier accepted') }
+    return batch(statements)
+  }
+  const root='/api/eval/conversations'
+  const {body:{conversation_id:id}}=await f.request(root,{awb:'A',tms_api_key:randomUUID()})
+  const path=root+'/'+id+'/messages'
+  await f.request(path,{text:'pay online'})
+  assert.equal((await f.request(path,{text:'yes'})).status,503)
+  await makeDue(f,id)
+  assert.equal((await f.request(path,{text:'STOP'})).status,200)
+  assert.deepEqual(calls,['payment-mode','opt-out'])
+  const after=new Workspace(f.DB,f.key)
+  await after.load({id})
+  const c=after.get(id)
+  assert.equal(c.status,'opted_out')
+  assert.equal(c.interrupted.action.type,'prepaid')
+  assert.equal(c.outcome,undefined)
+  assert.equal(c.due,null)
+})
+
+test('inbound chat, demo messages and takeover cancel a stale reminder before it is posted',async t=>{
+  const f=fixture(t)
+  const {cookie,body:{items}}=await f.request('/api/ops')
+  const other=items.find(c=>c.status==='waiting'&&!c.action)
+  for(const action of ['chat','message','takeover']) {
+    const {body:{id}}=await f.request('/api/ops/new',{brand:'Plum',reason:'COD_NOT_READY',lang:'en'},cookie)
+    await makeDue(f,id)
+    if(action==='chat') await makeDue(f,other.id)
+    const path='/api/ops/'+id
+    const response=await f.request(action==='chat'?'/api/chat/'+id:path+'/'+action,
+      action==='takeover'?{}:{text:'STOP'},cookie)
+    assert.equal(response.status,200)
+    await Promise.all(f.pending)
+    const after=new Workspace(f.DB,f.key)
+    await after.load({id:other.id})
+    assert.equal(after.get(other.id).timeline.filter(x=>x.kind==='reminder').length,1)
+    const {body}=await f.request(path,null,cookie)
+    assert.equal(body.status,action==='takeover'?'human':'opted_out')
+    assert.equal(body.timeline.some(x=>x.kind==='reminder'),false)
+  }
+})
+
+test('failed lookups charge the tenant and preserve Retry-After across fresh Workers',async t=>{
+  let calls=0
+  const f=fixture(t,async()=>{
+    if(++calls===1) return Response.json({data:[]})
+    if(calls===2) return Response.json({data:[{awb:'A',ndr_id:'test',brand:'Example',
+      reason_code:'COD_NOT_READY',payment_mode:'COD'}]})
+    return new Response(null,{status:429,headers:{'Retry-After':'180'}})
+  })
+  const token=randomUUID()
+  const lookup=awb=>f.request('/api/eval/conversations',{awb,tms_api_key:token})
+  assert.equal((await lookup('B')).status,404)
+  const {body:{conversation_id:id}}=await lookup('A')
+  assert.equal((await lookup('C')).status,429)
+  assert.equal((await lookup('D')).status,429)
+  assert.equal(calls,3)
+  const after=new Workspace(f.DB,f.key)
+  await after.load({id})
+  assert.equal(after.bucket.times.length,3)
+  assert.ok(after.bucket.cooldown>Date.now()+120000)
+  assert.equal(after.count(after.scope),1)
+  assert.equal(after.get(id).event.awb,'A')
+})
+
+test('saving the request budget after an error publishes no partial case or route',async t=>{
+  const {DB,key}=fixture(t)
+  const scope='tms:isolated', store=new Workspace(DB,key)
+  await store.load({scope,write:true})
+  store.save({id:'saved',scope,due:123})
+  await store.checkpoint()
+  store.save({id:'saved',scope,due:null})
+  store.save({id:'unfinished',scope})
+  store.bucket.times.push(Date.now())
+  await store.saveBudget()
+  const after=new Workspace(DB,key)
+  await after.load({id:'saved',write:true})
+  assert.equal(after.bucket.times.length,1)
+  assert.equal(after.get('saved').due,123)
+  assert.equal(after.count(scope),1)
+  assert.equal(DB.prepare('SELECT due FROM workspace').first().due,123)
+  assert.equal(DB.prepare("SELECT id FROM route WHERE id='unfinished'").first(),null)
+  await after.unlock()
+})
+
 test('worker preserves encrypted isolated workspaces, recovery drill and timer handoff between requests',async t=>{
   const {request,DB,key,pending}=fixture(t)
   const {body:initial,cookie}=await request('/api/ops')
