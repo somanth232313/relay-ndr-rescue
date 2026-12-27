@@ -1,5 +1,9 @@
 # Five-minute demonstration
 
+[Open the five slides](relay-demo.pdf) for the customer flow, the live desk,
+the evaluation and the four-week pilot decision. The screenshots show
+synthetic cases recorded on the public site.
+
 **If you have one minute**, open the [live desk](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/)
 in a fresh window. Say “A wrong slot can cost us the second attempt. Watch
 what happens when a customer changes their mind.” Select **Try lost-response

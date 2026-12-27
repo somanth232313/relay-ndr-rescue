@@ -27,7 +27,11 @@ is needed to prove the parcel arrived.
    proposal, the correction, the approval and the recorded slot. Select a
    message number to jump to the customer's exact words.
 
-[Mobile booking review](docs/booking-review-mobile.png) · [Tamil chat](docs/chat-ta.png) · [Five-minute walkthrough](docs/demo.md)
+[Five-slide demo (PDF)](docs/relay-demo.pdf) · [Mobile booking review](docs/booking-review-mobile.png) · [Tamil chat](docs/chat-ta.png) · [Five-minute walkthrough](docs/demo.md)
+
+To see what survives a process exit, run the [loopback recovery test](test/crash.test.mjs)
+with Node 24. It interrupts the application after the local courier saves the
+booking and checks the exact key and body sent by a second process.
 
 ## Run locally
 

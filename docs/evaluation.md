@@ -224,3 +224,16 @@ reopening the SQLite file in the same Node process. The median elapsed
 time was 719 ms with about 255 seconds on the simulated clock. This tests
 the retry and recovery logic. It does not measure network throughput or
 prove that a real courier will retain idempotency keys indefinitely.
+
+### A process exits before it can store the receipt
+
+`node --test --test-isolation=none test/crash.test.mjs` uses two Node
+processes and real loopback HTTP. A child proposes evening, corrects it to
+morning and gets approval. The simulated courier stores the request and
+withholds the response. The child exits immediately without closing SQLite.
+The parent reopens the database and checks that the job survived, with no
+premature booking message. It advances the clock by 61 seconds and runs
+recovery twice. The test requires exactly two identical POSTs, one ledger
+entry for the morning slot, one receipt and one new message. This covers
+an application exit with the disk intact. Disk loss and courier-side loss
+of the deduplication record are outside the test.
