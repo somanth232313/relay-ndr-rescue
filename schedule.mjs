@@ -51,6 +51,13 @@ export function requestedDate(s, base) {
     if (localYear && localYear.length !== 4) return 'invalid'
     calendar(d ?? localDay, month ?? localMonth, year ?? localYear)
   }
+  // A day of month needs a date marker and exactly one possible date in the
+  // four-day window. Bare numbers, order IDs and "2nd Cross" are not dates.
+  const dayOnly=/(?<![\p{L}\p{M}\d/-])(\d{1,2})(?:(?:st|nd|rd|th)(?=\s*(?:$|[.,?!]|morning\b|afternoon\b|evening\b|please\b))|\s*(?:तारी[खख़]|तारीख़|तारीक|को|ko|ta+ree?kh?|ta+ri+kh?|(?:ஆம்|ம்)?\s*தேதி)(?![\p{L}\p{M}\d]))/gu
+  for (const [,num] of s.replace(named,' ').replace(numeric,' ').matchAll(dayOnly)) {
+    const choice=[0,1,2,3].map(n=>addDays(base,n)).find(d=>d.endsWith('-'+pad(num)))
+    dates.add(choice ?? 'invalid')
+  }
   for (const offset of s.matchAll(/\b(?:in|after)\s+(\d+|one|two|three)\s+days?\b|(\d+)\s*(?:din|दिन|நாட்கள்)/g)) {
     const num = offset[1] ?? offset[2]
     const n = ({one: 1, two: 2, three: 3})[num] ?? Number(num)
@@ -87,12 +94,12 @@ export function slotEcho(text,pending,base) {
   const compound=reference.match(/^(?:day after (?:tomorrow|tmrw)|நாளை மறுநாள்|naalai marunaal) /u)
   const date=compound?.[0].trim()??reference.split(' ',1)[0]
   const exact=re=>date.match(re)?.[0]===date
-  if (!compound && !weekdayNames.some(exact) &&
-      !/^(?:திங்கள்|செவ்வாய்|புதன்|வியாழ|வெள்ளி|சனி)க்கிழமை$/u.test(date) &&
-      !/^(?:\d{4}-\d\d?-\d\d?|today|tomorrow|tmrw|aaj|kal|parso+n?|आज|कल|परसों|இன்று|இன்னைக்கு|நாளை|நாளைக்கு)$/u.test(date)) return
-  if (requestedDate(date,base)!==pending.date) return
-  const rest=reference.slice(date.length).trim().replace(/^(?:की |को |in the )/u,'').split(' ')
-  const slot=rest.shift()?.replace(/(?:யே|யில்)$/u,'')
+  const dated=compound || weekdayNames.some(exact) ||
+      /^(?:திங்கள்|செவ்வாய்|புதன்|வியாழ|வெள்ளி|சனி)க்கிழமை$/u.test(date) ||
+      /^(?:\d{4}-\d\d?-\d\d?|today|tomorrow|tmrw|aaj|kal|parso+n?|आज|कल|परसों|இன்று|இன்னைக்கு|நாளை|நாளைக்கு)$/u.test(date)
+  if (dated && requestedDate(date,base)!==pending.date) return
+  const rest=(dated?reference.slice(date.length):reference).trim().replace(/^(?:की |को |in the )/u,'').split(' ')
+  const slot=rest.shift()?.replace(/(?:யே|யில்|க்கு)$/u,'')
   if (!slotNames.some(([re,k])=>k===pending.slot && slot && slot.match(re)?.[0]===slot)) return
-  return rest.join(' ').replace(/^(?:is |ही |hi |के लिए )/,'')
+  return rest.join(' ').replace(/^(?:is|ही|hi|के लिए)(?: |$)/,'')
 }

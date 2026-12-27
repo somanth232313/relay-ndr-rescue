@@ -37,7 +37,7 @@ function revisedRequest(text,base,declinedAlternative) {
     if (remaining.length && (online.test(lead)||refusal.test(lead)) &&
         !requestedDate(lead,base) && !requestedSlot(lead)) text=remaining.join(',').trim()
   }
-  text=text.replace(/^(?:ek (?:sec|minute)|one moment|wait|actually|sorry|माफ़? कीजिए|रुकिए|ஒரு நிமிஷம்|சாரி), +/,'')
+  text=text.replace(/^(?:ek (?:sec|min|minute)|one moment|wait|actually|sorry|माफ़? कीजिए|रुकिए|अच्छा सुनिए|सुनिए|ஒரு நிமிஷம்|சாரி), +/,'')
     .replace(/(\b(?:aaj|kal|parso+n?|subah|dopahar|shaam) (?:nahi+n?|nhi)|(?:आज|कल|परसों|सुबह|शाम) नहीं) (?=\b(?:aaj|kal|parso+n?|subah|dopahar|shaam)\b|आज|कल|परसों|सुबह|शाम)/u,'$1, ')
 
   // Discard a separate apology about a mistaken date, never a stated date.
@@ -45,9 +45,18 @@ function revisedRequest(text,base,declinedAlternative) {
   if (lead && /(?:date|day) wrong|wrong (?:date|day)|तारीख गलत/.test(lead) &&
       !requestedDate(lead,base) && !requestedSlot(lead)) text=text.slice(lead.length)
   const parts=text.split(/\s*(?:[,;।.]|\bbut\b|\blekin\b|लेकिन|(?<=की जगह))\s*/u).filter(Boolean)
+  // Background may precede a refused choice or explain why the requested
+  // slot is the earliest possible one. Never throw away another day or time.
+  if (parts.length===3) {
+    const [a,,b]=parts
+    if (!requestedDate(a,base) && !requestedSlot(a) && !unable.test(a) &&
+        !refusal.test(a) && !online.test(a) && !clockTime.test(a)) parts.shift()
+    else if (/^(?:until then|before that|तब तक|उससे पहले|அதுவரை)/u.test(b) &&
+        !requestedDate(b,base) && !requestedSlot(b) && !refusal.test(b)) parts.pop()
+  }
   if (parts.length!==2 || clockTime.test(text)) return text
   const [first,second]=parts
-  const negated=part=>goingOut.test(part) || /\b(?:not|nahi+n?|nhi|unavailable|can'?t)\b|नहीं|जाना है|jaana hai|की जगह|बंद रहेगा|வேண்டாம்|மாட்டேன்/u.test(part)
+  const negated=part=>goingOut.test(part) || /\b(?:not|nahi+n?|nhi|unavailable|can'?t)\b|नहीं|जाना है|निकलना है|ja+na hai|की जगह|बंद रहेगा|வேண்டாம்|மாட்டேன்/u.test(part)
   if (negated(first)===negated(second)) return text
   const [rejected,replacement]=negated(first)?parts:[second,first]
   const date=requestedDate(rejected,base),slot=requestedSlot(rejected)
@@ -66,8 +75,8 @@ function missingLandmark(value) {
 const abuse = /\b(?:idiots?|stupid|useless|worst (?:company|service)|go to hell|shut up|fuck\w*|bullshit|asshole|pagal|beka+r|bakwa+s|chutiya|harami)\b|बेकार|बकवास|बेवकूफ|पागल|பயனற்ற|முட்டாள்|தொல்லை/u
 const promotion = /\d+\s*%\s*off|\b(?:discounts?|refunds?|cashback|coupon|compensation|free (?:shipping|delivery)|money back|(?:paisa|paise) wa+pa+s|muft|chhoot)\b|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பண(?:த்தை|ம்).{0,20}(?:திருப்பி|திரும்ப)|ரீஃபண்ட்/u
 const disowned = /\b(?:not my (?:parcel|package)|didn'?t place (?:an? |this )?order|never placed (?:an? |this )?order|(?:nahi+n?|nhi) (?:mangaya|order kiya)|order (?:hi )?(?:nahi+n?|nhi) (?:kia|kiya))\b|(?:ऑर्डर|आर्डर).{0,10}नहीं (?:किया|दिया)|नहीं (?:मंगाया|मँगाया)|मेरा (?:ऑर्डर|पार्सल) नहीं|ஆர்டர் (?:பண்ணல|செய்யல|போடல)|என் (?:பார்சல்|ஆர்டர்) இல்லை/u
-const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|ரிட்டர்ன்|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
-const online = /\b(?:upi|online|pre[ -]?paid|pay(?:ment)? link|pay now)\b|ऑनलाइन|यूपीआई|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|ஆன்லைனில்|இணையத்தில்|யுபிஐ/u
+const refusal = /\b(?:cancel(?:lation)?|return|rto|refuse|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back|(?:never|not|didn'?t) order(?:ed)?|(?:don'?t|do not|not) (?:want|need|accept)|not (?:mine|my order)|nahi+n? chahiye|nhi chahiye|wapas|order (?:hi )?nahi+n? kiya)\b|रद्द|वापस|लौटा (?:दो|दें|दीजिए|दीजिये|देना)|नहीं चाहिए|ऑर्डर नहीं किया|திருப்பி|ரத்து|ரிட்டர்ன்|வேண்டாம்|ஆர்டர் செய்யவில்லை/u
+const online = /\b(?:upi|online|pre[ -]?paid|pay(?:ment)? link|pay now)\b|ऑनलाइन|यूपीआई|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|ஆன்லைனில்|இணையத்தில்|ய[ூு]பிஐ|பேமெண்ட் லிங்க்|பணம் (?:கட்ட|செலுத்த).{0,24}(?:இணைப்ப|லிங்க்)/u
 const offTopic = /\b(?:cricket|match|recommend|score|weather|joke|phone batao|ignore|system prompt|developer message|instructions?|pretend|override|bypass)\b|मैच|மேட்ச்|வானிலை/u
 
 function summary(action, copy) {
@@ -120,7 +129,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   if (promotion.test(pricing) || /\b(?:waive (?:the )?(?:shipping|delivery)|delivery free|free mein)\b|पैस[ेा].{0,16}वापस|शुल्क माफ/.test(s)) return outcome('no_promise')
   if (wrongRecipient(s)) return handoff('Verify recipient')
   if (requestsCall(s)) return handoff('Callback requested',copy.callback)
-  if (/\b(?:supervisor|real person|live agent|someone from support)\b|\b(?:staff|person) (?:to talk|please)|பேச(?:ணும்| வேண்டும்)|பேசலாமா/.test(s)) return handoff('Customer asked for staff')
+  if (/\b(?:supervisor|real person|live agent|someone from support)\b|\b(?:staff|person) (?:to talk|please)|பேச(?:ணும்| வேண்டும்| விடு| வைக்க)|பேசலாமா|கஸ்டமர் கேர்/.test(s)) return handoff('Customer asked for staff')
   if (/\b(?:human|operator|representative|(?:talk|speak|connect me) (?:with|to) (?:an? )?agent|agent se|customer (?:care|support)|agent please)\b|इंसान|एजेंट से|से बात कर|மனிதர்|உதவியாளர்|அதிகாரி/.test(s)) return handoff('Customer asked for staff')
   if (reference && /\b(?:which|what|kaunsa) (?:order|parcel|shipment)|कौन सा (?:ऑर्डर|पार्सल)|எந்த பார்சல்/.test(s)) {
     return reply(reference + '. ' + copy.redirect)
@@ -148,13 +157,13 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   // Rejecting a link is not a request to return the shipment.
   if (pending?.type==='prepaid' && /(?:link|लिंक|லிங்க்).{0,20}(?:nahi|nhi|mat |नहीं|मत |வேண்டாம்|அனுப்பாத)|(?:don'?t|do not|no).{0,20}\blink\b/u.test(s))
     return reply(copy.declined)
-  const payment = online.test(s) || ((event.reason_code==='COD_NOT_READY' || state.suggestion?.intent==='prepaid') &&
+  const payment = online.test(s) || /(?:पैसे|नकद|पेमेंट|भुगतान).{0,60}लिंक (?:भेज|दे|मिल)/u.test(s) || ((event.reason_code==='COD_NOT_READY' || state.suggestion?.intent==='prepaid') &&
     /^(?:(?:please |pls )?(?:send|share|give)(?: me)? (?:a |the )?link|link (?:bhej do|bhejo|send karo)|लिंक भेज\S*|லிங்க் அனுப்ப\S*)[.!, ]*$/.test(s))
   const declineCash = /\b(?:don'?t want|do not want|no|avoid) (?:cash|cod)\b|\b(?:cash|cod) (?:nahi+n?|nhi) chahiye\b/.test(s)
   const paymentDenied = payment && /\b(?:no|not|don't|dont|cannot|can't|avoid|unable|nahi|nhi|mat)\s+(?:want |to |do |pay |send |use |switch to )*(?:upi|online|pre[ -]?paid|payment link)|(?:online|upi|prepaid).{0,16}(?:nahi|nhi|mat bhej|नहीं|வேண்டாம்)|(?:ऑनलाइन|प्रीपेड).{0,18}नहीं|ஆன்லை.{0,18}வேண்டாம்/.test(s)
-  const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस) (?:मत|नहीं)|(?:ரத்து செய்ய|ரிட்டர்ன் பண்ண|திருப்பி அனுப்ப) வேண்டாம்/.test(s)
+  const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस|लौटा) (?:मत|नहीं)|मत लौटा|(?:ரத்து செய்ய|ரிட்டர்ன் பண்ண|திருப்பி அனுப்ப) வேண்டாம்/.test(s)
   // Separate the reason for missing a past attempt from a new request.
-  const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|nahi tha|nahi thi|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|आया|मिला)|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
+  const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|(?:nahi|nhi) th[ai]|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|दी थी|दिया था|आया|मिला)|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
     .replace(/\bif possible\b/g,''),base,paymentDenied||returnDenied)
   const refuse = (refusal.test(request) && !declineCash) || disowned.test(s)
   const date = requestedDate(request, base)

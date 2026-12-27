@@ -43,8 +43,8 @@ const restatement = {
   ]
 }
 
-// These predicates require an exact reference to the proposed day and slot.
-const afterSlot=/^(?:fine|good|perfect|works(?: for me)?|bhej(?:na| do|o| dena)|की पुष्टि करत[ाी] हूँ|पहुँचा (?:देना|दीजिए)|கொண்டு (?:வாங்க|வாருங்கள்))$/u
+// These predicates require the matching slot and, when repeated, the same date.
+const afterSlot=/^(?:fine|good|perfect|works(?: for me)?|final(?: hai)?|bhej(?:na| do|o| dena)|की पुष्टि करत[ाी] हूँ|पहुँचा (?:देना|दीजिए)|கொண்டு (?:வாங்க|வாருங்கள்))$/u
 const politeLead=/^(?:please|pls|plz|kindly|कृपया|தயவு செய்து) /u
 const politeEnd=/ (?:please|pls|plz|thanks|thank you|shukriya|dhanyavad|धन्यवाद|शुक्रिया|நன்றி)$/u
 
@@ -52,7 +52,7 @@ export function agrees(words,pending,base) {
   if (!words || words.length>100 || /[?❓❔]/u.test(words)) return false
   const reply=words.replace(politeLead,'').replace(politeEnd,'')
     .replace(/\bgo ahead and (?=return|cancel|send|update|save|book|schedule|use)/g,'go ahead ')
-    .replace(/^(?:जी (?:हाँ|हां)|(?:हाँ|हां) जी)(?= |$)/u,'हाँ')
+    .replace(/^(?:जी (?:हाँ|हां|बिल्कुल|बिलकुल)|(?:हाँ|हां) जी)(?= |$)/u,'हाँ')
     .replace(/^(?:ha+n ji|ji ha+n)(?= |$)/,'haan')
     .replace(/\bkardo\b/g,'kar do').replace(/दीजिये/gu,'दीजिए')
     .replace(/👍[\u{1F3FB}-\u{1F3FF}\uFE0F]/gu,'👍')
