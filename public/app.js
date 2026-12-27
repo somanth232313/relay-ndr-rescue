@@ -15,21 +15,25 @@ const reasons = {
 const languages = {en: 'English', hi: 'हिन्दी', hinglish: 'Hinglish', ta: 'தமிழ்'};
 const chatCopy = {
   en: {
+    stale: 'New messages arrived. Review them before sending.', keep: 'Keep draft',
     you: 'You', agent: 'Relay agent', human: 'Delivery team', today: 'Today', message: 'Type a message…', send: 'Send message',
     stop: 'Send STOP to opt out', blocked: 'Messaging disabled', closed: 'Conversation closed', failed: 'Delivery update needs review',
     statuses
   },
   hi: {
+    stale: 'नए संदेश आए हैं। भेजने से पहले इन्हें पढ़ें।', keep: 'यही जवाब रखें',
     you: 'आप', agent: 'Relay सहायक', human: 'डिलीवरी टीम', today: 'आज', message: 'संदेश लिखें…', send: 'संदेश भेजें',
     stop: 'संदेश बंद करने के लिए STOP भेजें', blocked: 'संदेश बंद हैं', closed: 'बातचीत समाप्त हुई', failed: 'डिलीवरी टीम जाँच करेगी',
     statuses: {waiting:'जवाब का इंतज़ार', human:'डिलीवरी टीम', resolved:'समाधान हुआ', closed:'समाप्त', failed:'जाँच बाकी', opted_out:'संदेश बंद', suppressed:'संदेश बंद'}
   },
   ta: {
+    stale: 'புதிய செய்திகள் வந்துள்ளன. அனுப்பும் முன் படிக்கவும்.', keep: 'வரைவை வைத்திரு',
     you: 'நீங்கள்', agent: 'Relay உதவியாளர்', human: 'விநியோகக் குழு', today: 'இன்று', message: 'செய்தியை எழுதவும்…', send: 'செய்தியை அனுப்பவும்',
     stop: 'செய்திகளை நிறுத்த STOP அனுப்பவும்', blocked: 'செய்திகள் நிறுத்தப்பட்டன', closed: 'உரையாடல் முடிந்தது', failed: 'விநியோகக் குழு சரிபார்க்கும்',
     statuses: {waiting:'பதிலுக்காகக் காத்திருக்கிறோம்', human:'விநியோகக் குழு', resolved:'தீர்க்கப்பட்டது', closed:'முடிந்தது', failed:'சரிபார்ப்பு', opted_out:'நிறுத்தப்பட்டது', suppressed:'நிறுத்தப்பட்டது'}
   },
   hinglish: {
+    stale: 'Naye messages aaye hain. Bhejne se pehle padh lein.', keep: 'Draft rakhein',
     you: 'Aap', agent: 'Relay agent', human: 'Delivery team', today: 'Aaj', message: 'Message likhein…', send: 'Message bhejein',
     stop: 'Messages band karne ke liye STOP bhejein', blocked: 'Messages band hain', closed: 'Chat band hai', failed: 'Delivery team check karegi',
     statuses: {waiting:'Jawab ka intezaar', human:'Delivery team', resolved:'Ho gaya', closed:'Band', failed:'Review baaki', opted_out:'Messages band', suppressed:'Messages band'}
@@ -320,6 +324,7 @@ function renderMessages(d, switched) {
 
 function renderThread(d) {
   const switched = (!standalone && active !== d.id) || !current || current.awb !== d.awb;
+  if (switched) $('feedback').hidden = true;
   if (!standalone) active = d.id;
   if (standalone || d.status !== 'human') role = 'customer';
   else if (switched || current.status !== 'human' || list.mode === 'sandbox') role = 'human';
@@ -378,9 +383,11 @@ function renderComposer() {
   replace(tools, canOperate ? ['human', 'customer'].map(key =>
     `<button type="button" data-role="${key}" aria-pressed="${role === key}">${key === 'human' ? 'Operator' : 'Customer'}</button>`).join('')
     : `<b>${label}</b>${list?.mode === 'demo' ? '<span>Demo</span>' : ''}`);
+  const saved = drafts.get(draftId());
+  const stale = !closed && saved && saved.seen !== d.messages.length;
   const chips = suggestions(d);
-  $('suggest').hidden = !chips.length;
-  replace($('suggest'), chips.map(s =>
+  $('suggest').hidden = !stale && !chips.length;
+  replace($('suggest'), stale ? `<span role="status">${copy.stale}</span><button type="button" id="review-draft">${copy.keep}</button>` : chips.map(s =>
     `<button type="button" data-suggestion="${esc(s)}" class="truncate">${esc(s)}</button>`).join(''));
   $('locked').hidden = !closed;
   const blocked = ['opted_out','suppressed'].includes(d.status);
@@ -390,7 +397,7 @@ function renderComposer() {
   replace($('locked'), locked + (standalone && !blocked ? ` <button type="button" id="stop" class="plain">${copy.stop}</button>` : ''));
   $('input-bar').hidden = closed;
   const draft = $('draft');
-  const text = drafts.get(draftId()) || '';
+  const text = saved?.text || '';
   if (draft.value !== text) draft.value = text;
   draft.disabled = closed || busy;
   draft.placeholder = role === 'human' ? 'Write an operator reply…' : copy.message;
@@ -401,8 +408,13 @@ function renderComposer() {
 
 function rememberDraft() {
   const text = $('draft').value;
-  if (text) drafts.set(draftId(), text);
-  else drafts.delete(draftId());
+  if (text.trim()) {
+    const seen = drafts.get(draftId())?.seen ?? current.messages.length;
+    drafts.set(draftId(), {text, seen});
+  } else {
+    drafts.delete(draftId());
+    if ($('review-draft')) renderComposer();
+  }
   $('send').disabled = busy || !text.trim();
 }
 
@@ -589,7 +601,7 @@ $('draft').onkeydown = event => {
 $('composer').onsubmit = event => {
   event.preventDefault();
   const text = $('draft').value.trim();
-  if (text && !busy) mutate(role === 'human' ? 'reply' : 'message', {text});
+  if (text && !busy) mutate(role === 'human' ? 'reply' : 'message', {text, seen: drafts.get(draftId())?.seen ?? current.messages.length});
 };
 
 document.addEventListener('click', event => {
@@ -644,6 +656,11 @@ document.addEventListener('click', event => {
     return refresh({selectFirst: true});
   }
   switch (button.id) {
+    case 'review-draft':
+      $('feedback').hidden = true;
+      drafts.set(draftId(), {text: $('draft').value, seen: current.messages.length});
+      renderComposer();
+      return $('draft').focus();
     case 'live':
     case 'again': return refresh();
     case 'close': return $('sheet').close();

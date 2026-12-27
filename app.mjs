@@ -89,7 +89,7 @@ export function createApp(store,env={},options={},runtime={}) {
         await runtime.load?.({id:chat[1],write:post})
         const c=store.get(chat[1])
         requireThat(c && (scope===c.scope || same(h.get('Authorization'),'Bearer '+engine.token(c))),404,missing)
-        if(post) await engine.message(c.id,body.text)
+        if(post) await engine.message(c.id,body.text,body.seen)
         const {awb,brand,status,messages,lang}=engine.detail(store.get(c.id))
         return json({awb,brand,status,messages,lang})
       }

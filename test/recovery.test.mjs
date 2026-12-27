@@ -349,3 +349,35 @@ test('only the approved revision reaches dispatch and its audit trail carries no
   assert.ok(!JSON.stringify(timeline).includes(calls[0].k))
   assert.doesNotMatch(JSON.stringify(timeline),/Yes, correct/)
 })
+
+test('deferred and rejected instructions stay unconfirmed and cannot be blindly replayed',async t=>{
+  for(const [code,payload] of [
+    [422,{error:'private'}], [202,{ok:true}], [200,{status:'pending'}],
+    [200,{data:{success:false}}], [200,{data:{status:'REJECTED'}}], [200,{accepted:false}]
+  ]) for (const stop of [false,true]) {
+    let calls=0,now=base
+    const db=new Store(':memory:',randomBytes(32))
+    t.after(()=>db.close())
+    const engine=new Engine(db,{now:()=>now,client:opts=>new TMS({...opts,key:randomUUID(),
+      clock:{now:()=>now,sleep:async ms=>now+=ms},fetchImpl:async()=>{
+        calls++
+        return Response.json(payload,{status:code})
+      }})})
+    const {id}=await engine.start('desk',event('A'))
+    if (!stop) await engine.message(id,'tomorrow morning')
+    const response=await engine.message(id,stop?'STOP':'yes')
+    assert.doesNotMatch(JSON.stringify(response),/booked|private/)
+    const c=db.get(id),detail=engine.detail(c)
+    assert.equal(c.status,stop?'opted_out':'failed')
+    assert.equal(db.blocked(c),stop)
+    assert.equal(detail.retryable,false)
+    assert.match(detail.attention,/dispatch/)
+    assert.equal(detail.acceptedSlot,null)
+    assert.equal(engine.list('desk',{}).metrics.rescued,0)
+    assert.ok(!detail.timeline.some(x=>x.kind==='write'))
+    await assert.rejects(engine.operate(id,'retry',{}),{status:409})
+    now+=3600000
+    await engine.tick()
+    assert.equal(calls,1)
+  }
+})

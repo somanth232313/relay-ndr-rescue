@@ -199,3 +199,44 @@ test('inbox and selected detail share one snapshot without leaking other workspa
   assert.equal((await request('/api/ops',null,hidden)).selected,undefined)
   assert.equal((await request('/api/ops?status=human',null,{...hidden,...auth})).selected,undefined)
 })
+
+test('a draft cannot confirm a different proposal in either customer view',async t=>{
+  const db=store(t)
+  const {handle}=createApp(db,{}, {now:()=>base})
+  const request=api(handle)
+  const res=await handle(new Request('http://relay/api/ops'))
+  const auth={Cookie:res.headers.get('Set-Cookie').split(';')[0]}
+  for(const desk of [true,false]) {
+    const d=await request('/api/ops/drill',{},auth)
+    const seen=d.messages.length
+    const chat='/api/chat/'+d.id
+    const bearer={Authorization:'Bearer '+d.chatToken}
+    const path='/api/ops/'+d.id
+    const [corrected,stale]=await Promise.all([
+      request(chat,{text:'Cancel it',seen},bearer),
+      request(desk?path+'/message':chat,{text:'Yes, correct',seen},desk?auth:bearer,409)
+    ])
+    assert.match(stale.error,/Review/)
+    assert.equal(db.get(d.id).state.pending.type,'rto')
+    assert.equal(db.get(d.id).job,undefined)
+    assert.equal(db.get(d.id).messages.length,corrected.messages.length)
+    await request(chat,{text:'yes',seen:String(corrected.messages.length)},bearer,409)
+    const stopped=await request(chat,{text:'STOP',seen},bearer)
+    assert.equal(stopped.status,'opted_out')
+    assert.ok(!db.get(d.id).outcome)
+  }
+})
+
+test('a stale operator reply requires review, while timeline-only policy changes keep its version',async t=>{
+  const db=store(t),engine=new Engine(db,{now:()=>base})
+  const {id}=await engine.start('pilot',event('A'))
+  await engine.operate(id,'takeover',{})
+  const draft={text:'How can I help?',seen:db.get(id).messages.length}
+  await engine.message(id,'I have a question')
+  await assert.rejects(engine.operate(id,'reply',draft),{status:409})
+  assert.equal(db.get(id).messages.at(-1).role,'customer')
+  draft.seen=db.get(id).messages.length
+  await engine.operate(id,'policy',db.policy(db.get(id)))
+  await engine.operate(id,'reply',draft)
+  assert.equal(db.get(id).messages.at(-1).text,draft.text)
+})

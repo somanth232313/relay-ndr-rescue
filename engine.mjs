@@ -27,6 +27,11 @@ export function requireThat(condition, status=400, message='Invalid request') {
   if (!condition) throw Object.assign(new Error(message),{status,public:true})
 }
 
+// Messages are append-only. A policy edit or transport event alone leaves a draft valid.
+function checkDraft(c,seen) {
+  requireThat(seen===undefined || seen===c.messages.length,409,'New messages arrived. Review them before sending.')
+}
+
 function record(c,kind,detail,fields) {
   c.timeline.push({kind,detail,at:iso(c.updated),...fields})
 }
@@ -40,8 +45,9 @@ function say(c,role,text) {
   record(c,'message',({human:'Operator',agent:'Agent',customer:'Customer'})[role]+' · message '+c.messages.length)
 }
 function attention(c) {
+  if (c.job && c.due==null) return c.job.action.type==='opt_out'?'Opt-out needs dispatch review':'Check with dispatch'
   if (c.job?.action.type==='opt_out') return 'Opt-out sync pending'
-  if (c.job) return c.due==null?'Check with dispatch':'Awaiting TMS receipt'
+  if (c.job) return 'Awaiting TMS receipt'
   if (c.interrupted) return 'Reconcile earlier change'
   if (c.status!=='human') return null
   if (c.messages.at(-1)?.role==='customer') return 'Customer awaiting reply'
@@ -56,7 +62,7 @@ function summarize(c) {
     attemptedAt:Number.isFinite(attemptedAt) && attemptedAt<=c.created ? iso(attemptedAt):null,attention:attention(c),
     lang:c.state.lang,status:c.status,needsReply:needsReply(c),action:c.outcome||c.job?.action.type||c.state.pending?.type||null,
     updatedAt:iso(c.updated),createdAt:iso(c.created),lastMessage:c.messages.at(-1)?.text||'',
-    attempt:e.attempt_no,amount:e.cod_amount,retryable:!!c.job}
+    attempt:e.attempt_no,amount:e.cod_amount,retryable:!!c.job && c.due!=null}
 }
 
 // Never persist the raw phone number or the original street address.
@@ -212,18 +218,19 @@ export class Engine {
     record(c,'opt_out','Contact suppressed by a prior STOP')
   }
 
-  async message(id,text) {
+  async message(id,text,seen) {
     requireThat(typeof text==='string' && text.trim().length && text.length<=1500,400,'Enter 1–1500 characters')
     const stop=isOptOut(text)
     // Signal an in-progress write immediately. Only the serialized handler
     // commits the block and queues the durable opt-out instruction.
     if (stop) this.incomingStops.add(id)
-    try { return await this.withCase(id,c=>this.#receive(c,text,stop)) }
+    try { return await this.withCase(id,c=>this.#receive(c,text,stop,seen)) }
     finally { if (stop) this.incomingStops.delete(id) }
   }
 
-  async #receive(c,text,stop) {
+  async #receive(c,text,stop,seen) {
     if (this.store.blocked(c) || (!stop && this.incomingStops.has(c.id))) return []
+    if (!stop) checkDraft(c,seen)
     if (!stop && !['waiting','human'].includes(c.status)) return []
     requireThat(stop || c.messages.length<250,409,'Conversation limit reached')
     c.updated=this.now()
@@ -369,7 +376,7 @@ export class Engine {
   }
 
   async operate(id,verb,body) {
-    if (verb==='message') return this.message(id,body.text)
+    if (verb==='message') return this.message(id,body.text,body.seen)
     return this.withCase(id,async c=>{
       c.updated=this.now()
       if (verb==='policy') {
@@ -378,6 +385,7 @@ export class Engine {
         this.store.policy(c,{tone:body.tone,languages:body.languages,allowedActions:body.allowedActions})
         record(c,'policy','Brand rules updated')
       } else if (verb==='retry' && c.job) {
+        requireThat(c.due!=null,409,'Check the shipment with dispatch before trying another change.')
         return this.dispatch(c)
       } else {
         requireThat(!this.store.blocked(c),409,'Contact opted out')
@@ -393,6 +401,7 @@ export class Engine {
           delete c.handoffReason
           record(c,'release','Agent resumed · waiting for a new customer message')
         } else if (verb==='reply' && c.status==='human') {
+          checkDraft(c,body.seen)
           const room=c.messages.length<250 || (c.messages.length===250 && needsReply(c))
           requireThat(typeof body.text==='string' && body.text.trim() && body.text.length<=1500 && room)
           requireThat(!restrictedReply(body.text),

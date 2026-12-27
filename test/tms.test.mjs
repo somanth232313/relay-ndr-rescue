@@ -291,3 +291,8 @@ test('Worker fetch receives its global receiver, never the client instance',asyn
   }})
   assert.equal((await tms.find('FIXTURE')).awb,'FIXTURE')
 })
+
+test('a completed link request can have an unpaid shipment status',async()=>{
+  const {client}=mock(()=>json({data:{status:'PREPAID_PENDING',success:true}}))
+  assert.equal((await client.write(fixture,{type:'prepaid'},'link')).status,200)
+})

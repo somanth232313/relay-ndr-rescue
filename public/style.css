@@ -142,6 +142,7 @@ time { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
 #compose-tools { color: var(--mid); font-size: 12px; margin-bottom: 10px; }
 #compose-tools span { color: var(--muted); margin-left: auto; }
 #suggest { margin-bottom: 10px; }
+#suggest [role=status] { font-size: 13px; color: #814407; flex: 1 1 160px; }
 #suggest button { border: 1px solid #c1d7cb; font-weight: 500; color: var(--green); border-radius: 20px; padding: 0 12px; display: block; max-width: 100%; }
 #input-bar { border-radius: 12px; border: 1px solid #d3ddd8; padding: 5px; }
 #draft { padding: 7px 8px; resize: none; max-height: 112px; min-width: 0; flex: 1; field-sizing: content; }
@@ -206,7 +207,7 @@ fieldset label { display: flex !important; align-items: center; font-weight: 400
 .proof-source::before { content: '· '; }
 .review { color: #814407; background: #fff6e7; }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
-#feedback { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; font-size: 14px; box-shadow: 0 8px 28px #1a2a211a; padding: 12px 19px; border-radius: 12px; max-width: 95%; z-index: 6; overflow-wrap: anywhere; }
+#feedback { pointer-events: none; position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; font-size: 14px; box-shadow: 0 8px 28px #1a2a211a; padding: 12px 19px; border-radius: 12px; max-width: 95%; z-index: 6; overflow-wrap: anywhere; }
 #feedback.error { background: #fff2e9; border: 1px solid #edc0ab; }
 .back, .collapse { display: none; }
 

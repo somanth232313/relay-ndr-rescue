@@ -63,6 +63,18 @@ function retryDelay(value, now) {
   return Number.isFinite(delay) ? Math.max(0, Math.ceil(delay)) : 0
 }
 
+// A deferred request still needs reconciliation. PREPAID_PENDING is a
+// shipment state after a link was requested, never proof of payment.
+function checkWriteResponse(status,body) {
+  if (status===202) throw new TMSError('TMS confirmation pending')
+  for (const row of [body,body?.data]) {
+    const state=String(row?.status??'').trim().toLowerCase()
+    if (row===false || row?.ok===false || row?.success===false || row?.accepted===false ||
+        row?.error || /^(?:pending|queued|processing|in_progress|failed|error|rejected|declined)$/.test(state))
+      throw new TMSError('TMS write unconfirmed')
+  }
+}
+
 // Charge *all* attempts including retries. Taking a slot is synchronous between
 // awaits so that concurrent callers cannot take the same slot in one process.
 async function reserve(key, clock, limit, shared) {
@@ -192,6 +204,7 @@ export class TMS {
             status === 408 || status === 429 || status >= 500)
         }
         const body = await decode(response, write)
+        if (write) checkWriteResponse(status,body)
         if (body?.success === false || body?.ok === false)
           throw new TMSError('TMS did not accept request')
         if (operation === 'synthetic') {
