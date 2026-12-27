@@ -185,6 +185,19 @@ test('bad credentials, redirects, rejected actions and long cooldowns never spin
   }
 })
 
+test('conflicting PIN evidence cannot approve an address', async () => {
+  for (const body of [
+    {valid:false,serviceable:true},
+    {data:{serviceable:true,ok:false}},
+    {serviceable:true,is_serviceable:false},
+    {pincode:'400001',data:{pincode:'411004',serviceable:true}},
+    {served:false,data:{is_serviceable:true}}
+  ]) {
+    const {client}=mock(()=>json(body))
+    await assert.rejects(client.checkPin('411004'),{status:502})
+  }
+})
+
 test('serviceability distinguishes an unserved PIN from an unavailable or malformed response', async () => {
   const {client,calls} = mock((request, n) => [
     json({serviceable:true}), json({data:{serviceable:false}}), new Response('',{status:404}),

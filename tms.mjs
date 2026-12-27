@@ -243,8 +243,15 @@ export class TMS {
       const response = await this.#request('pincode', '/v1/pincodes/' + pincode)
       const result = response?.data ?? response
       const served = result?.serviceable ?? result?.is_serviceable ?? result?.served ?? result
-      if (typeof served !== 'boolean' || (result?.pincode != null && String(result.pincode) !== String(pincode)))
-        throw new TMSError('Invalid TMS serviceability result')
+      // The wrapper and the payload must describe the same PIN and service.
+      // A contradictory success flag is an integration failure, not coverage.
+      for (const row of [response,result]) {
+        const flags=[row?.serviceable,row?.is_serviceable,row?.served]
+        if (typeof served !== 'boolean' || flags.some(v=>v!=null && v!==served) ||
+            (row?.pincode != null && String(row.pincode) !== String(pincode)) ||
+            (served && (row?.valid === false || row?.ok === false || row?.success === false)))
+          throw new TMSError('Invalid TMS serviceability result')
+      }
       return served
     } catch (error) {
       if (error.status === 404) return false
