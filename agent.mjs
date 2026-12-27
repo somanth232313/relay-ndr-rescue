@@ -142,6 +142,9 @@ export async function respond({ event, state = {}, text, now = new Date(), check
     return reply(copy.declined)
   }
   if (/மாற்ற வேண்டாம்|மாற்றாதீ|बदलना नहीं|मत बदल|(?:do not|don'?t) change/.test(s)) return reply(copy.declined)
+  // "Yes ... but not now" withdraws consent. It must not reopen the same proposal.
+  if (pending && /\b(?:but (?:not now|wait|hold on)|lekin (?:ruko|abhi nahi))\b|लेकिन (?:बाद में|अभी नहीं|रुक)|ஆனால் (?:வேண்டாம்|இப்போது இல்லை)/u.test(s))
+    return reply(copy.declined)
   // Rejecting a link is not a request to return the shipment.
   if (pending?.type==='prepaid' && /(?:link|लिंक|லிங்க்).{0,20}(?:nahi|nhi|mat |नहीं|मत |வேண்டாம்|அனுப்பாத)|(?:don'?t|do not|no).{0,20}\blink\b/u.test(s))
     return reply(copy.declined)

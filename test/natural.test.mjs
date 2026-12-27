@@ -231,3 +231,23 @@ test('a replay of a request without an affirmative lead is not consent',async()=
     assert.equal((await send(text,first.state)).action,undefined,text)
   }
 })
+
+test('mixed-language approvals may restate only the action currently under review',async()=>{
+  const proposals=await Promise.all(['tomorrow evening','House 11, near Park, 600012','pay online','return the order'].map(s=>send(s)))
+  const groups=[
+    ['Haan, book kar do','हाँ, पक्की कर दीजिए','ஆமாம், பதிவு பண்ணுங்க'],
+    ['Okay, use this one','Haan yahi address change kar do','जी पता दर्ज कर लें','சரி முகவரியை மாற்றுங்கள்'],
+    ['Yes, send the payment link','Ji haan link send karo','ஆம் லிங்க் அனுப்பிடுங்க'],
+    ["That's right, go ahead and cancel the order",'Haan, return confirm hai','சரி, திருப்பி அனுப்புவதை உறுதி செய்கிறேன்']
+  ]
+  for(const {state} of proposals) {
+    assert.ok(state.pending)
+    for(const [i,samples] of groups.entries()) for (const text of samples) {
+      const result=await send(text,state)
+      assert.deepEqual(result.action,proposals[i].state===state?state.pending:undefined,text)
+      for(const veto of ['?',' if possible',' lekin abhi nahi',' लेकिन बाद में',' ஆனால் வேண்டாம்',' 560012']) {
+        assert.equal((await send(text+veto,state)).action,undefined,text+veto)
+      }
+    }
+  }
+})
