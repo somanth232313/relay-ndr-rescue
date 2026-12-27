@@ -97,7 +97,7 @@ any of the 40 exchanges.
 
 ## Unfamiliar conversations
 
-Independent AI review sessions wrote five sets of synthetic conversations.
+Independent AI review sessions wrote synthetic conversations in batches.
 Each set was scored on a frozen candidate before inspecting the misses.
 Later candidates include learning from earlier sets. Each row is a separate
 comparison with the original baseline on the same cases.
@@ -115,16 +115,46 @@ extra words in an address. Review led to tighter street boundaries, separate
 handling of payment and delivery refusals, and recognition of longer approvals
 only when the action and any repeated slot agree.
 
-The final set used short everyday messages. All 11 misses stopped before a
+The conversational set used short everyday messages. All 11 misses stopped before a
 write. Two drafts still needed attention. A Hinglish address included an
 instruction in the street and a Tamil acknowledgement became a landmark.
 The fix preserves street names such as IT Park, separates landmark suffixes
 and rejects implicit landmarks beginning with an acknowledgement. Tests
 also cover conflicting requests and conditional approvals.
 
-The post-review result of 220/220 with 148 expected writes and zero incorrect writes measures
-regression coverage. None of these sets remains blind. We need a new,
-independently labeled sample from native speakers to estimate field accuracy.
+The first five sets now provide 220 regression checks, including 148 expected writes.
+
+### Three later independent checks
+
+The next three sets each split evenly across the four languages. We froze
+the candidate and recorded the first scores before reading the failures.
+Each comparison reruns both revisions on identical prompts. The later
+candidates have seen the earlier sets. Do not pool the first scores into
+an estimate of production accuracy.
+
+| Unchanged input | Previous release 446418d | Frozen candidate | First look | Incorrect / actual writes at first look | Reviewed at 978f1b6 | Correct / expected writes after review |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| [Field](../test/fixtures/field.json) | 59/96 | 0f1bab2 | 62/96 | 2/41 | 96/96 | 72/72 |
+| [Validation](../test/validation.json) | 34/48 | 115a251 | 38/48 | 2/32 | 46/48 | 36/36 |
+| [Intake](../test/fixtures/intake.json) | 44/64 | 561c6ae | 52/64 | 0/37 | 64/64 | 48/48 |
+
+- The first two runs included extra words in addresses. On Field, the
+  candidate even had one more incorrect write than 446418d. We tightened
+  extraction of unit numbers, landmarks and delivery instructions.
+- On Intake the first results were English 16/16, Hinglish 11/16, Hindi
+  14/16 and Tamil 11/16. Eleven expected writes were missing. One request
+  to defer left a return proposal open. We added checks for delayed consent,
+  colloquial approvals, weekday corrections and postal PIN replacement.
+- **Two disagreements remain.** Run `node scripts/holdout.mjs test/validation.json`.
+  It exits 1 because cases 24 and 48 expect a polite close for cricket and
+  weather. Relay redirects an off-topic question to delivery help and
+  closes on abuse, following the pilot examples. Neither wrote to the TMS.
+  The original labels stay in this diagnostic, separate from the seven
+  passing fixtures run in CI.
+
+Across the eight **reviewed** sets, 426/428 matched strictly, with all
+304 expected writes and no incorrect writes. A new sample labeled by
+native speakers is needed to assess production language and field accuracy.
 
 The runner uses December 22 at 08:30 IST, synthetic shipments in Bengaluru
 and a test service that accepts only 560xxx PINs. Strict checks include
@@ -144,6 +174,17 @@ node "$work/scripts/holdout.mjs" "$PWD/test/fixtures/audit.json"
 node scripts/holdout.mjs test/fixtures/audit.json
 ```
 
+### What authorizes a write?
+
+`node scripts/consent-matrix.mjs` constructs approvals in four languages
+for four different actions. It then changes the proposal, adds a condition,
+turns the answer into a question or supplies a new detail. The same
+script on 446418d matched 66/288 positive examples. The revised grammar
+matched 288/288. Both authorized zero shipment changes on the 3,456 controls.
+These are generated combinations of known phrases. A second check in
+`test/regional-dates.test.mjs` covers 14,620 combinations of day, offset
+and local date marker over 2027 and 2028, including leap day and year rollover.
+
 ## Local system checks
 
 - `node --test --test-isolation=none test/http.test.mjs` runs the hooks
@@ -151,8 +192,9 @@ node scripts/holdout.mjs test/fixtures/audit.json
   five recorded actions across five shipments, including one dropped
   acknowledgement. It checks read-back and a correction after a rejected PIN.
 - `node scripts/browser.mjs` exercises desktop and mobile-sized views in
-  Chrome. It checks inbox filters, lost response, confirmation, earlier
-  attempts, focus, operator release, native glyphs, STOP and opt-out recovery.
+  Chrome. It checks inbox filters, a stale approval across two tabs,
+  corrected slots, lost response, courier comparison, earlier attempts,
+  focus, operator release, native glyphs, STOP and opt-out recovery.
 - `node scripts/pilot.mjs /path/to/ndr_events.jsonl` samples 60 inbox pages
   of 40 after ingestion. Three runs per revision on Linux, Node 24.22.1,
   produced the following medians of run measurements.
@@ -161,7 +203,24 @@ node scripts/holdout.mjs test/fixtures/audit.json
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Recalculate totals on each read, b0f05fe | 1,553 ms | 111 ms | 6.41 ms | 7.80 ms | 123 MiB |
 | Reuse totals until the next case save, f2db2ea | 1,562 ms | 112 ms | 1.07 ms | 1.84 ms | 99 MiB |
+| Priority queue and booking review, 561c6ae | 1,564 ms | 112 ms | 1.01 ms | 2.17 ms | 100 MiB |
 
 Each run had 2,000 openings, 80 page reads and 180 seconds of simulated
 quota time. The speedup applies to repeated reads in a quiet workspace.
 Network latency, concurrent writes and hosting capacity are unmeasured.
+
+### Duplicate approvals and recovery
+
+Run `node scripts/resilience.mjs` without a key. Four synthetic tenants
+reuse the same 50 AWBs. The script sends 400 concurrent confirmation or
+STOP turns for 200 cases covering all five actions. It injects four 429s
+with a three-second Retry-After, four 503s and 44 lost responses after
+commit. The simulated courier honors idempotency keys.
+
+At 561c6ae, three local runs each produced 296 requests including 248
+POSTs, **200 distinct effects** and a peak of 30 requests per key in a
+rolling minute. Eight unresolved commands recovered after closing and
+reopening the SQLite file in the same Node process. The median elapsed
+time was 719 ms with about 255 seconds on the simulated clock. This tests
+the retry and recovery logic. It does not measure network throughput or
+prove that a real courier will retain idempotency keys indefinitely.

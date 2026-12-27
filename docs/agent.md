@@ -15,6 +15,7 @@ this path from a resolved conversation.
 | Signal | Behavior |
 | --- | --- |
 | STOP or equivalent | Suppress the contact, issue the opt-out even during takeover, acknowledge once. This takes precedence over every brand rule. |
+| Callback or wrong recipient | Send to staff. A time attached to a call is not a delivery slot. A missed call can explain an earlier failure. |
 | Abuse, price negotiation, unrelated requests | Close politely, decline concessions or return to delivery help, respectively. None authorizes a shipment write. |
 | Clear delivery request | Collect day and slot in either order. Today through three days ahead in IST, excluding Sundays. A correction can replace an explicitly rejected option. Otherwise multiple day references must agree. Ask again on conflicts, unresolved negation or exact times. Confirm an absolute date and one named slot. Revalidate the day at confirmation. |
 | New address | Collect a numbered address, landmark and six-digit PIN. Reject malformed or competing PINs before serviceability. An acknowledgement cannot fill a missing landmark. Clear a disputed draft and ask for details again. |
@@ -31,7 +32,14 @@ the draft when interpreted at the time of confirmation. A changed day or slot
 requires a new proposal. An address may end with a separately supplied pilot
 city. The parser removes a matching city and common conversational prefixes
 before showing the recap. A wrongly parsed field can still survive if the
-customer approves the recap. Staff should review unexpected city changes.
+customer approves the recap. A conflicting city recognized in a separate
+field requires staff review. A clear correction to a rejected postal PIN can
+keep the other fields. Check serviceability again before presenting the recap.
+
+The customer chat offers dates and slot labels in the conversation language.
+Tapping a suggestion edits a draft. The customer still sends it and checks
+the recap. A change in another tab invalidates an unsent approval. The
+customer can read the new messages first. STOP works even from an old tab.
 
 ## Why use a local model?
 

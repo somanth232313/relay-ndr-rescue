@@ -26,12 +26,15 @@ defensive compatibility choices covered locally.
   A mismatched or explicitly closed record never starts a conversation.
 - `GET /v1/pincodes/{pincode}` should return a boolean `serviceable`,
   `is_serviceable` or `served` flag. A 404 indicates unavailable coverage.
-  A malformed reply or expired key calls for human review. Format alone
-  cannot establish serviceability.
+  A malformed reply, conflicting coverage flags, a different echoed PIN or
+  an expired key calls for human review. Format alone cannot establish coverage.
 - The write adapter sends only the fields below, built from the confirmed
-  proposal and the shipment. It treats 2xx as acceptance unless a JSON
-  response explicitly sets `ok` or `success` to false. Empty successful
-  responses are allowed. It discards response bodies from receipts.
+  proposal and the shipment. A successful response can have an empty body.
+  HTTP 202, explicit negative or pending results, a conflicting AWB or a
+  different re-attempt slot leave the case unconfirmed for dispatch review.
+  These checks also apply to the fields inside `data` and `shipment`.
+  The receipt omits raw response bodies. `PREPAID_PENDING` means only
+  that the payment link was requested.
 
 | Action | POST under `/v1/shipments/{awb}/` | Body |
 | --- | --- | --- |
@@ -60,11 +63,24 @@ failures depends on the sandbox retaining its idempotency records.
 - A rolling 60-second window counts all requests, including retries. List
   calls pause after 25 slots so interactive work can use the last five of
   30. Backlogs beyond roughly two windows fail with a retryable 429.
-  One application process shares quota by key. Restarts clear local quota.
+  One Node process shares quota by key. Restarts clear Node's local quota.
+  The Worker persists the tenant budget and cooldown in D1.
   Before scaling out, move reservations to a shared durable store.
 - Telemetry records operation, attempt and status only. Network failures
   surface as 503 and invalid responses as 502. Raw upstream exceptions,
   headers, chat text, address fields and response bodies stay out of logs.
+
+## Checking a disputed booking
+
+On the authenticated Node desk select **Review booking → Check TMS record**.
+`POST /api/ops/{id}/verify` records the observation in Relay and performs
+only `GET /v1/shipments/{awb}` upstream. This action is available on the
+latest accepted re-attempt. It compares the exact AWB, date and named slot
+with the last accepted booking. A different slot requires dispatch review
+and removes the rescue credit. Missing, inconsistent or unreadable data
+leaves the prior decision intact. Recheck after dispatch confirms the booking.
+The public demo reads the date and slot its simulated courier stored on the
+first request. A check never retries a booking or messages the customer.
 
 ## Verification
 

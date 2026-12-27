@@ -2,22 +2,32 @@
 
 [**Open the live desk**](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) · [Five verified sandbox actions](docs/live.md) · [Discovery](docs/discovery.md) · [Architecture](ARCHITECTURE.md) · [Tests](https://github.com/somanth232313/relay-ndr-rescue/actions/workflows/pilot.yml)
 
-A failed COD delivery becomes a short, multilingual conversation. Relay
-checks the requested slot or address, confirms the change, and records the
-courier instruction. An operator can see what happened and take over.
-The public desk needs no login. Its courier is simulated. The evaluator
-uses the organizer's TMS and waits for the result.
-An accepted slot, address or payment update counts as **a rescue opportunity**.
-A delivery scan is needed to prove the parcel arrived.
+**A customer changes “tomorrow evening” to “morning”. The courier saves the
+booking but the response gets lost. What should the desk trust?**
+
+Relay asks for approval of the revised slot, retries with the same key and
+lets the desk compare the booking with the courier record. The same agent
+handles address corrections, payment links, refusals and opt-outs in English,
+Hinglish, Hindi and Tamil.
+
+The **public desk** needs no login and uses a simulated courier. The **evaluation
+hooks** use the organizer's TMS and wait for its response. An accepted slot,
+address or payment update counts as a rescue opportunity. A delivery scan
+is needed to prove the parcel arrived.
 
 ![Relay demo showing a proposed evening re-attempt, conversation and shipment timeline](docs/desk.png)
 
-**Try the lost-response demo.** Select **Try lost-response demo**.
-Review the proposed slot, choose **Yes, correct** and send it. The banner
-shows the result. Expand shipment details to inspect the timeline. Two requests should create
-one local courier record. The first response is discarded **after** the
-simulated courier records the change. The retry uses the same key. This exercises the same transport
-code as the grader hooks with a simulated courier.
+## Try it in a minute
+
+1. Select **Try lost-response demo**, then **No, morning instead** and Send.
+   Check the new slot. Nothing has gone to the courier.
+2. Select **Yes, correct** and Send. Expect **2 requests · 1 new courier record**.
+   The local courier drops the first reply after committing the change.
+3. Choose **Review booking → Check demo courier record**. Compare the original
+   proposal, the correction, the approval and the recorded slot. Select a
+   message number to jump to the customer's exact words.
+
+[Mobile booking review](docs/booking-review-mobile.png) · [Tamil chat](docs/chat-ta.png) · [Five-minute walkthrough](docs/demo.md)
 
 ## Run locally
 
@@ -40,13 +50,16 @@ No demo action contacts a courier.
 2. Create an address case. Try **Flat 7, Lake Road, near SBI ATM, PIN 56003**
    then **560038**. Check the address recap before accepting.
 3. Select **Needs attention** to see pending opt-outs first, then uncertain
-   changes, then human conversations. The oldest update leads each group.
+   changes, then customers waiting for staff ahead of answered conversations.
+   The oldest update leads each group.
    Clear the filter and select another **Waiting** case. Open the customer chat from the thread
    header. Take over from the desk.
    Send a message in the customer tab, then answer from the desk. Send
    **STOP** in the customer tab and check for a single acknowledgement followed by silence.
 4. Try **कल सुबह** or **நாளை மாலை**. On Saturday choose the day after
-   tomorrow to avoid Sunday. Brand rules apply to the selected brand.
+   tomorrow to avoid Sunday. The customer link offers upcoming dates and
+   localized slots. Suggestions only fill the draft. Brand rules apply to
+   the selected brand.
 
 ## Real sandbox and evaluation API
 
@@ -90,6 +103,8 @@ testing. [Transport assumptions and opt-in smoke test](docs/tms.md).
 ```sh
 npm test
 node scripts/clarifications.mjs
+node scripts/consent-matrix.mjs
+node scripts/resilience.mjs
 for file in test/fixtures/*.json; do node scripts/holdout.mjs "$file" || break; done
 node scripts/browser.mjs
 node scripts/calendar.mjs /path/to/sample_conversations.jsonl
@@ -103,10 +118,15 @@ and Hindi. It uses a fresh temporary profile. [Mobile chat example](docs/chat-ta
 The last three commands need the organizer's pack outside the repository.
 Omit the paths to use `../pilot/`. The supplied samples informed development.
 [Evaluation details](docs/evaluation.md) include conditions and limitations.
-The pilot replay matched 300/300 at the Monday anchor. On two later sets of
-unfamiliar conversations, the agent matched 31/48 and 21/32 before review.
-All 220 additional cases now pass as regressions. New phrasing remains the
-main source of uncertainty.
+The pilot replay matched 300/300 at the Monday anchor. The consent check
+matched 288 confirmations and rejected 3,456 controls. In a local fault test
+200 shipments produced 200 effects despite 44 dropped responses. The
+[evaluation log](docs/evaluation.md#unfamiliar-conversations) includes first
+scores of 62/96, 38/48 and 52/64 on independent chats. Across eight
+reviewed sets, 426/428 matched. The two remaining off-topic labels differ
+from the pilot policy. Run `node scripts/holdout.mjs test/validation.json`
+to see both disagreements and the nonzero exit. New phrasing and address
+accuracy remain the main uncertainties.
 
 ## Deployment
 
@@ -164,7 +184,7 @@ node scripts/worker-smoke.mjs
 | Area | Implementation and boundary |
 | --- | --- |
 | M1 | [Discovery and four-week targets](docs/discovery.md) |
-| M2, M4 | Polling, serviceability, bounded retries, durable commands and timeline. [All five write paths verified](docs/live.md) on a disposable organizer tenant. |
+| M2, M4 | Polling, serviceability, bounded retries, durable commands, timeline and booking comparison. [All five write paths verified](docs/live.md) on a disposable organizer tenant. |
 | M3 | [Local intent model and dialogue policy](docs/agent.md). English, Hinglish, Hindi and Tamil with native scripts. |
 | M5 | Live inbox, prioritized review queue, filters, customer chat, operator takeover and metrics. |
 | M6 | No external inference, encrypted transcripts, opt-out gate, fixed agent copy and operator guardrails. |
@@ -174,8 +194,9 @@ node scripts/worker-smoke.mjs
 Codex assisted with requirements analysis, comparative research, architecture,
 implementation, translations, tests, fault injection and documentation. AI
 review passes examined the TMS, language engine and UI separately. They found
-a replay hazard across NDR IDs and a case where an OTP looked like a postal
-PIN. Regression tests cover both. Independent AI sessions wrote additional
+a replay hazard across NDR IDs, an OTP that looked like a postal PIN and a
+stale draft that could approve a different request from another tab.
+Regression tests cover those cases. Independent AI sessions wrote additional
 synthetic language checks. The [evaluation log](docs/evaluation.md) separates
 their first runs from results after review. The first hosted run exposed
 two Worker issues with string encryption and detached fetch calls. A local

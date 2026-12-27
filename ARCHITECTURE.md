@@ -18,6 +18,8 @@ flowchart LR
   TMS -->|receipt or unresolved error| E
   DB --> Console[Inbox, timeline and metrics]
   Console -->|takeover or release| E
+  Console -->|manual booking check| Read[GET shipment]
+  Read -->|compare AWB, date and slot| E
 ```
 
 ## Boundaries and data
@@ -36,7 +38,7 @@ the evaluation hooks.
 | encrypted case payload | Minimal event, credential, dialogue fields, customer and operator messages, audit timeline, immutable pending write and delivery receipt history |
 | blocked | Tenant + keyed contact fingerprint, checked on intake, messaging and reminders |
 | policies | Per-tenant brand tone, permitted languages and shipment actions |
-| demo_writes | Local idempotency receipt for isolated simulations only |
+| demo_writes | Unique transport key and the initial booked date and slot for isolated simulations |
 
 The service encrypts payloads with AES-256-GCM using a new random IV per save
 and case ID as associated data. A data key change fails closed. Operational
@@ -59,7 +61,8 @@ For authenticated background intake, use the Node service with a desk key.
   `route` maps conversation UUIDs to keyed workspace identifiers. `workspace`
   holds the encrypted payload, next due time and write lease. The workspace
   ID binds the ciphertext. The snapshot includes suppression, receipt keys,
-  brand rules and the tenant's rolling request budget. Never rotate the
+  brand rules and the tenant's rolling request budget. A failed event lookup
+  still saves consumed quota and any cooldown. Never rotate the
   encryption key in place.
 - An atomic conditional claim serializes changes across Worker instances.
   A four-minute lease recovers after a crash. A writer must still own the
@@ -68,9 +71,10 @@ For authenticated background intake, use the Node service with a desk key.
   checkpointed before network I/O. A failure after the courier commits
   can replay the same key. Training receipts share the final snapshot.
 - A browser refresh reads the queue and selected conversation together.
-  Due work runs on workspace access. The public repository's scheduled
-  [readiness job](.github/workflows/pilot.yml) calls `/healthz` every 15
-  minutes through January 31, 2027 UTC. Each check starts a bounded sweep
+  Reads run due work first. A POST gets the chance to stop a conversation
+  or take over before its overdue work runs. The public repository's
+  [readiness job](.github/workflows/pilot.yml) requests a `/healthz` check
+  every 15 minutes through January 31, 2027 UTC. Each check starts a bounded sweep
   of four due workspaces. A successful health response confirms database
   access. The sweep runs asynchronously. Scheduling delays and idle
   periods can delay reminders. The Node scheduler runs every ten seconds.
@@ -86,7 +90,10 @@ For authenticated background intake, use the Node service with a desk key.
    suggestion can select a question. It cannot populate a confirmed command.
 2. Collect fields and validate the PIN or civil day. Recap the exact proposal.
    Changes replace the proposal. An explicit affirmation is required for a
-   shipment write. STOP bypasses this gate and blocks the contact locally.
+   shipment write. A web draft carries the number of messages the sender
+   saw. If that number changed, return 409 and let the sender review the
+   new thread before reusing the draft. STOP bypasses this gate and blocks
+   the contact locally. The evaluator uses its specified text-only contract.
 3. Serialize intake and actions by tenant and AWB. A replay carrying another
    event ID reuses the latest case unless its attempt number is higher.
    A newer attempt closes open earlier drafts in the same transaction.
@@ -100,12 +107,16 @@ For authenticated background intake, use the Node service with a desk key.
 4. The Node scheduler visits due cases every ten seconds. A restart can replay
    the same command. It sends one reminder after 30 minutes of initial silence,
    assigns the case to the desk 60 minutes later, and never chases a reply
-   after the first response. Takeover clears the draft. Release requires
-   fresh input. The desk can reply while the bot is paused.
+   after the first response. Takeover clears the draft. A customer waiting
+   for a staff reply must be answered before release. Returning control
+   to the bot requires a fresh customer turn for a new proposal.
 5. The authenticated detail view groups timelines for the same tenant and
    AWB, with a link to each attempt. Transport summaries are sanitized.
-   The TMS shipment read is available for independent reconciliation.
-   The console infers no physical delivery from an accepted command.
+   Booking review links each proposal and its approval to a message number.
+   Staff can compare the latest accepted booking with the current courier
+   record. A confirmed mismatch removes that outcome from resolved and
+   rescued counts until a matching read. An unavailable read cannot clear
+   a dispute. No check changes the courier booking or contacts the customer.
 
 ## What the desk measures
 
@@ -121,9 +132,10 @@ For authenticated background intake, use the Node service with a desk key.
   falling back to intake time if the timestamp is missing, invalid or future.
   The median excludes unresolved cases. Filters affect the inbox only.
   The single writer invalidates a bounded in-memory summary on every case save.
-- In the optional demo fault, a SQLite unique key on Node or a set in
-  the Worker snapshot records the transport key. The simulator then drops
-  the response. Replaying the same key leaves a single logical record.
+- In the optional demo fault, a SQLite row on Node or a map entry in
+  the Worker snapshot holds the transport key and the slot received on
+  the first request. The simulator then drops the response. Replaying
+  the same key leaves a single logical record.
   The panel counts the transport attempts and accepted records.
 
 ## Failure model and limits
@@ -134,7 +146,10 @@ For authenticated background intake, use the Node service with a desk key.
   STOP requires dispatch review. The encrypted case retains its exact command
   and reference. One transaction blocks the contact, suppresses active sibling
   cases and saves the opt-out command. Acknowledged effects cannot be undone.
-  A failed opt-out remains locally blocked and visible for retry.
+  Node checks suppression again after a quota wait or backoff. If a write
+  already in flight succeeds during STOP, dispatch must reconcile the
+  receipt. Worker requests serialize under the workspace lease. A failed
+  opt-out remains locally blocked and visible for retry or staff review.
 - For Node, keep one process and one persistent volume. In-memory locks and quotas are
   not distributed. For more workers, partition by tenant, move job leases,
   per-contact suppression checks and quota reservations into shared transactions,

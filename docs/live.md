@@ -1,4 +1,4 @@
-# Live verification · December 26, 2026 IST
+# Live verification · December 26–27, 2026 IST
 
 [Open Relay](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/) in a fresh browser.
 No login is needed. The visible desk runs isolated synthetic scenarios. The
@@ -6,7 +6,7 @@ two evaluation endpoints call the organizer's sandbox with a supplied key.
 
 ## Independent courier read-back
 
-A disposable organizer tenant provided 50 open NDRs on the first page.
+On December 26 a disposable organizer tenant provided 50 open NDRs on the first page.
 We chose five different shipments, called the **public** evaluation hooks
 and read each shipment directly from the TMS before and after the conversation.
 The four proposed changes added zero timeline entries before confirmation.
@@ -33,6 +33,13 @@ HTTP 500 during tenant creation and one direct verification request needed
 a retry. The controlled lost-response test uses a local simulator. We did
 not induce response loss on the hosted TMS.
 
+On December 27 we used read-only shipment requests with the stricter
+receipt checks at b28e053. All five AWBs and event types matched. Each
+timeline still had one additional event. The re-attempt still showed
+December 28 evening and the payment link remained pending. The five
+external writes came from the December 26 deployment. Later changes to
+the write path were tested with local HTTP and Worker simulations.
+
 ## Reproduce
 
 Use a disposable, authorized tenant. The [integration notes](tms.md) include
@@ -55,10 +62,11 @@ Keep the bearer key server-side. Use only synthetic records.
 ## Browser and recovery
 
 Run `node scripts/browser.mjs --live` for a fresh Chrome profile against
-the public demo. It covers filtering, mobile widths, a real confirmation,
-two retry drills, operator takeover, a Tamil response, release, customer
-navigation and STOP surviving a reload. It needs network access and local
+the public demo. It covers filtering, mobile widths, stale confirmations,
+corrected slots, a simulated courier check, operator takeover, Tamil date
+choices, release, customer navigation and STOP surviving a reload.
+It needs network access and local
 fonts. It never calls the sandbox or submits the project. Omit `--live`
 for the local version with injected opt-out failure and shipment history.
 
-[Desktop](desk.png) · [Retry result on mobile](result-mobile.png) · [Tamil chat](chat-ta.png)
+Local Chrome examples on synthetic data — [Desktop](desk.png) · [Retry on mobile](result-mobile.png) · [Booking comparison](booking-review-mobile.png) · [Tamil chat](chat-ta.png)

@@ -2,17 +2,26 @@
 
 **If you have one minute**, open the [live desk](https://relay-ndr-rescue.luxeoatcake16.chatgpt.site/)
 in a fresh window. Say “A wrong slot can cost us the second attempt. Watch
-what happens when a customer changes their mind.” Correct the first proposal,
-show the new date and slot, then confirm. Point to the timeline. Explain
-that the desk simulates the courier and show the [five sandbox checks](live.md)
-for independent evidence of what the TMS recorded.
+what happens when a customer changes their mind.” Select **Try lost-response
+demo**. Send **No, morning instead**, read the revised slot and send **Yes,
+correct**. Select **Review booking → Check demo courier record**. Compare
+both proposals, the customer's approval and the single courier record.
+The public desk uses a simulated courier. The [five sandbox checks](live.md)
+show what the organizer's TMS recorded separately.
+
+<p>
+  <img width="30%" alt="Customer corrects evening to morning and approves the new proposal" src="result-mobile.png">
+  <img width="30%" alt="Booking review links each step to its message and checks the courier's slot" src="booking-review-mobile.png">
+  <img width="30%" alt="Customer reviews a morning slot in Tamil" src="chat-ta-confirm.png">
+</p>
 
 1. **Problem, 30 seconds.** The desk reaches about 35% of customers.
    A late call can lose the order. The pilot's target is a first chat within
    30 minutes, with less than 24% RTO in the agreed cohort after four weeks.
-2. **Correction, 90 seconds.** Start with the pending evening delivery.
-   Type “No, morning instead”. Read back the exact date. Show that no write
-   happened before “Yes, correct”. Then show the receipt and updated metrics.
+2. **Correction, 90 seconds.** Run the one-minute flow above. Point out
+   the missing receipt before confirmation. After the reply is lost,
+   show two attempts and one record. In booking review click the revised
+   proposal's message number to show the exact customer request.
 3. **A real constraint, 60 seconds.** Start an address case with an invalid
    five-digit PIN. Fix the PIN, check the serviceability event and approve.
    Name the environment. Public training cases use local simulated receipts.
@@ -21,15 +30,14 @@ for independent evidence of what the TMS recorded.
 4. **Desk control, 60 seconds.** Show **Needs attention**, then take over a waiting case. Send a customer
    message and demonstrate bot silence. Reply as ops. Send STOP from the
    customer window, show the blocked controls and explain suppression.
-5. **Proof, 60 seconds.** Choose **Try lost-response demo**.
-   Check the date and send **Yes, correct**. Point to the two transport
-   attempts and one new local courier record in shipment details. Show the
-   replay report, including Sunday's conflicting labels. Explain why the
-   UI counts rescue opportunities and how delivery scans will measure lift.
+5. **Proof, 60 seconds.** Open a Tamil customer link, choose a date and
+   time and read the confirmation before sending. Show the [replay
+   report](evaluation.md), including the Sunday conflicts. Explain why
+   the UI counts rescue opportunities and how delivery scans will measure lift.
 
 If connectivity drops, run the local demo and offline tests. The
 [desk](desk.png), [Tamil customer chat](chat-ta.png) and [mobile retry result](result-mobile.png)
-captures are from synthetic sessions on the live site. Explain which
+captures are from synthetic sessions in local Chrome. Explain which
 requests are simulated. Keep the required live link available.
 
 ## Walkthrough questions
@@ -38,8 +46,10 @@ requests are simulated. Keep the required live link available.
 
 “I’ll ask dispatch to hold this shipment and have the desk verify the slot
 with the customer if contact is permitted. I’ll compare their last message,
-the proposed date in IST, confirmation, command reference and courier
-timeline. If the TMS accepted an earlier request, replaying under a fresh key
+the proposed date in IST, confirmation and command reference. I’ll use
+**Check TMS record** to read the current slot. A mismatch moves the case
+back to dispatch and removes rescue credit. If the TMS accepted an earlier
+request, replaying under a fresh key
 could double-book the courier. We’ll reconcile before a manual correction.
 If this affects other shipments, I’ll pause the affected workflow, identify
 other cases with the same pattern, give you an incident update and add the
@@ -56,11 +66,12 @@ Reconcile RTO denominators with the client and randomize within comparable
 cohorts before drawing causal conclusions.
 
 **How good is the agent on new conversations?** The pilot replay matched
-300/300 at the Monday anchor. On the two most recent unfamiliar sets the
-first scores were 31/48 and 21/32. One address in the former contained
-extra words. All five reviewed sets now pass. I would sample new
-conversations with native speakers and check wrong
-writes separately from extra clarifications before expanding automation.
+300/300 at the Monday anchor. The latest independent set scored 52/64
+on first sight. Eleven expected actions were missed. No incorrect writes
+occurred on that set. Earlier sets did catch incorrect address fields.
+The [first scores and reviewed results](evaluation.md#unfamiliar-conversations)
+are separate. I’d have native speakers label fresh conversations and track
+wrong writes separately from extra clarifications before expanding automation.
 
 **What did the sandbox prove?** We read the courier timeline independently
 and saw one new event on each of five shipments. A payment link left the
@@ -70,7 +81,7 @@ delivery lift and run a privacy review before real customer rollout.
 ## Submission text · three lines
 
 ```text
-Relay helps recover failed COD deliveries in English, Hinglish, Hindi and Tamil, with confirmed changes and human takeover.
-A local model clarifies requests. Node and Cloudflare Workers share one agent that saves each confirmed TMS action and retries with the same key.
-Next I would join courier scans to a randomized pilot to measure extra deliveries and cost per extra delivery.
+Relay helps recover failed COD deliveries in English, Hinglish, Hindi and Tamil. Customers confirm a new slot, address, payment link or return. Staff can take over.
+A local model clarifies requests. Node and Workers share one agent that retries with the same key and lets dispatch compare a booking with the courier record.
+Next I would join delivery scans to a randomized pilot to measure extra deliveries and cost per extra delivery.
 ```
