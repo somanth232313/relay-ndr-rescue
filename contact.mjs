@@ -8,8 +8,14 @@ export function containsPaymentSecret(text) {
   return /\b(?:o[ .-]?t[ .-]?p|one[ -]?time (?:password|passcode|code)|cvv|cvc|password|passcode|card (?:no|number)|(?:upi|atm|card|bank|payment|debit|credit)[ -]?pin)\b|ओटीपी|पासवर्ड|यूपीआई पिन|கடவுச்சொல்|ஓடிபி|யுபிஐ பின்/iu.test(normalize(text))
 }
 
+// Remove only an explicitly negated contact command. A later independent
+// STOP on the same turn must still work. Never use this to infer approval.
+export function withoutNegatedOptOut(text) {
+  return text.replace(/\b(?:do not|don'?t|never) (?:want to )?(?:unsubscribe(?: me)?|opt[ -]?out|stop (?:messaging|calling|texting|contacting|sending (?:me )?(?:messages|updates|texts)))\b/g,' ')
+}
+
 export function isOptOut(text) {
-  const s = normalize(text).toLowerCase()
+  const s = withoutNegatedOptOut(normalize(text).toLowerCase())
   // Keep requests to end contact separate from a refusal of the shipment.
   if (/(?:\b(?:don'?t want|do not want)(?: (?:any|more|further|such)){0,2}|(?:^|[,.!]\s*|\bplease )no(?: more| further)?) (?:phone )?(?:calls|messages|notifications|texts|updates)\b(?! (?:came|received|arrived))/.test(s) ||
       /\bcalls (?:band kar\w*|mat kar\w*|nahi chahiye)\b|(?:फ़?ोन|कॉल) (?:बंद(?: कर|$|[.!।])|मत|न कर|नहीं कर)|(?:கால்|போன்) (?:வேண்டாம்|பண்ணாத|செய்யாத)|அழைக்காத/u.test(s)) return true
@@ -17,7 +23,7 @@ export function isOptOut(text) {
   if (/(?:^|[,!?.;।]\s*|\b(?:hey|please|kindly|pls|stop|and) )stop(?:$|[,.!?;।]|\s*(?:🛑|stop\b)| (?:and|pls|please|now|it|bhejna|all)\b| sending$)/.test(s)) return true
   return /\b(?:unsubscribe|opt[ -]?out|stopall|stop (?:messaging|texting|contacting|calling))\b/.test(s) ||
     /\b(?:do not|don't|dont|never) (?:text|contact|message|msg|call)\b/.test(s) ||
-    /\b(?:no more|stop(?: sending)?|do not send|don'?t send|never send) (?:(?:me|any|these|your|whatsapp|delivery) ){0,3}(?:texts?|messages?|sms|msgs?|notifications?|updates?)\b/.test(s) ||
+    /\b(?:no more|stop(?: sending)?|do not send|don'?t send|never send|(?:do not|don'?t) want) (?:(?:me|any|more|further|these|your|whatsapp|delivery) ){0,5}(?:texts?|messages?|sms|msgs?|notifications?|updates?)\b(?! (?:came|received|arrived))/.test(s) ||
     /\b(?:bas karo|band karo|mat bhej\w*) (?:messages?|msgs?|sms|sandesh)\b/.test(s) ||
     /\b(?:msg|message|call|contact|text|phone)\s+(?:me\s+)?(?:mat kar\w*|band kar\w*|panna(?:theenga|dheenga))\b|संपर्क (?:न करें|मत)|कॉल (?:मत|न करें)|தொடர்பு கொள்ள வேண்டாம்/.test(s) ||
     /\b(?:messages?|msgs?|sms|sandesh).{0,20}(?:band|mat (?:bhej|kar)|nahi bhej)|(?:संदेश|मैसेज|मेसेज).{0,20}(?:बंद(?: कर|$|[.!।])|मत|नहीं (?:चाहिए|भेजना)|रोक)|^(?:कृपया )?बंद करो/.test(s) ||

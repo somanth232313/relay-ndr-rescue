@@ -442,3 +442,20 @@ test('checking a booking only reads the current AWB, escalates a mismatched slot
   assert.equal(engine.detail(store.get(id)).canVerify,false)
   await assert.rejects(check(),{status:409})
 })
+
+test('operator price reductions are blocked but factual COD amounts can be repeated',async t=>{
+  const {engine,store}=fixture(t)
+  const {id}=await engine.start('one',event('A'))
+  await engine.operate(id,'takeover',{})
+  const before=store.get(id).messages.length
+  for(const text of ['We can give you ₹200 off','I’ll reduce the price by 100 rupees',
+    'Rs. 50 off your total','I will lower the delivery fee','₹ 50 की कटौती','100 रुपये कम कर देंगे',
+    'நாங்கள் 100 ரூபாய் குறைத்து தருகிறோம்','Get 100 rupees off','Rs 100 kam kar denge']) {
+    await assert.rejects(engine.operate(id,'reply',{text}),{status:400},text)
+  }
+  assert.equal(store.get(id).messages.length,before)
+  for(const text of ['COD is ₹849. Please check your order.', 'The courier will drop off the order.']) {
+    await engine.operate(id,'reply',{text})
+    assert.equal(store.get(id).messages.at(-1).text,text)
+  }
+})

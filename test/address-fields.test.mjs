@@ -98,3 +98,18 @@ test('Tamil landmark suffixes, short PIN labels and trailing instructions stay o
     assert.deepEqual((await send('ஆமாங்க, இந்த முகவரிக்கே அனுப்புங்க',state)).action,state.pending)
   }
 })
+
+test('a unit correction retains the confirmed street only with an explicit matching unit type',async()=>{
+  const {state}=await send('Flat 7, Garden Lane, near Lake School, 560023')
+  for (const text of ['Actually Flat 19B', 'Flat 19B instead', 'Sorry, flat 19B']) {
+    const changed=await send(text,state)
+    assert.equal(changed.action,undefined)
+    assert.deepEqual(changed.state.pending,{...state.pending,line1:'Flat 19B, Garden Lane'},text)
+    assert.deepEqual((await send('yes',changed.state)).action,changed.state.pending)
+  }
+  for (const text of ['Actually House 9', 'Unit 8', 'Actually 29', '29']) {
+    const changed=await send(text,state)
+    assert.equal(changed.state.pending,undefined,text)
+    assert.equal((await send('yes',changed.state)).action,undefined,text)
+  }
+})

@@ -3,7 +3,7 @@ import { predict } from './classifier.mjs'
 import {agrees} from './consent.mjs'
 import {addressFields,hasNumber,hasAddressData,correctsMissingPin} from './address.mjs'
 import {today,validDate,dateChoices,requestedDate,requestedSlot} from './schedule.mjs'
-import {normalize,containsPaymentSecret,isOptOut,requestsCall,wrongRecipient} from './contact.mjs'
+import {normalize,containsPaymentSecret,isOptOut,withoutNegatedOptOut,requestsCall,wrongRecipient} from './contact.mjs'
 export {containsPaymentSecret,isOptOut}
 
 export function notice(lang, kind) {
@@ -167,7 +167,7 @@ export async function respond({ event, state = {}, text, now = new Date(), check
   const paymentDenied = payment && /\b(?:no|not|don't|dont|cannot|can't|avoid|unable|nahi|nhi|mat)\s+(?:want |to |do |pay |send |use |switch to )*(?:upi|online|pre[ -]?paid|payment link)|(?:online|upi|prepaid).{0,16}(?:nahi|nhi|mat bhej|नहीं|வேண்டாம்)|(?:ऑनलाइन|प्रीपेड).{0,18}नहीं|ஆன்லை.{0,18}வேண்டாம்/.test(s)
   const returnDenied = /\b(?:don't|dont|do not|no|not|never) (?:want (?:to |a )?)?(?:cancel|return|send (?:(?:this |the |my )?(?:parcel|order|package) |(?:this|that) one |it )?back)|(?:cancel|return|wapas) (?:mat|nahi)|(?:रद्द|वापस|लौटा) (?:मत|नहीं)|मत लौटा|(?:ரத்து செய்ய|ரிட்டர்ன் பண்ண|திருப்பி அனுப்ப) வேண்டாம்/.test(s)
   // Separate the reason for missing a past attempt from a new request.
-  const request = revisedRequest(s.replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|(?:nahi|nhi) th[ai]|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|दी थी|दिया था|आया|मिला|(?:उठा )?पा(?:या|ई) थ[ाी])|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
+  const request = revisedRequest(withoutNegatedOptOut(s).replace(/^[^.!।]*(?:was not|wasn'?t|couldn'?t|yesterday|last week|(?:nahi|nhi) th[ai]|cash (?:nahi|nhi) hai|नहीं (?:था|थी|थे|सुनी|दी थी|दिया था|आया|मिला|(?:उठा )?पा(?:या|ई) थ[ाी])|(?:calls?|msg|message) nahi (?:aaye|aaya|mila)|आया था|कम थे)[^.!।,]*[.!।,]\s*/u, '')
     .replace(/\bif possible\b/g,''),base,paymentDenied||returnDenied)
   // “I didn't refuse” can correct the courier's reason and introduce a
   // separate instruction (payment or delivery). It cannot authorize RTO.

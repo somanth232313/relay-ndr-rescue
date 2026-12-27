@@ -75,3 +75,20 @@ test('a silent phone or missing messages describe the failed attempt, not a with
       {type:'reattempt',date:'2026-12-22',slot:'morning'},text)
   }
 })
+
+test('opt-out respects negated commands without ignoring a later withdrawal',async()=>{
+  for (const text of ['I do not want to opt out','Please don’t unsubscribe me',
+    'Do not stop sending me messages','Please don’t stop messaging me']) {
+    assert.equal(isOptOut(text),false,text)
+    const r=await respond({event,text:text+'. Deliver tomorrow evening.',now:new Date(now)})
+    assert.deepEqual(r.state.pending,{type:'reattempt',date:'2026-12-22',slot:'evening'},text)
+    assert.equal(r.action,undefined)
+    assert.equal(isOptOut(text+'. Actually, STOP!'),true,text)
+  }
+  for(const text of ['Please stop sending me any more messages','stop sending any more updates',
+    'I do not want any more WhatsApp messages','Please stop sending me more texts',
+    "Don't unsubscribe me from email, but stop sending WhatsApp updates"]) {
+    assert.equal(isOptOut(text),true,text)
+    assert.equal((await respond({event,text})).action?.type,'opt_out')
+  }
+})

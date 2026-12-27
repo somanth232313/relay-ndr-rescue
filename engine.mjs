@@ -21,7 +21,8 @@ function interrupt(c,reason='unconfirmed') {
 function restrictedReply(text) {
   const normalized=text.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/\s+/g,' ')
   const prices=/discount|refund|cashback|free|waiv|money back|coupon|promo|chhoot|muft|complimentary|on us|no (?:delivery )?charge|%|percent off|paise? wa+pa+s|छूट|रिफंड|मुफ़?्त|पैसे वापस|தள்ளுபடி|இலவச|பணம் திரும்ப|பணத்தை(?:த்)? திருப்பி/iu
-  return prices.test(normalized) || containsPaymentSecret(normalized) ||
+  const reduction=/\b(?:lower|reduce|cut|drop|decrease)(?:d|ing)? (?:the |your )?(?:delivery |shipping )?(?:fee|price|amount|cost|charge|total)\b|\p{Nd}\s*(?:rs\.?|rupees?|inr)?\s*(?:off\b|kam kar)|कटौती|(?:रुपये|रुपए|रु\.?) कम|राशि घटा|ரூபாய் குறை/iu
+  return prices.test(normalized) || reduction.test(normalized) || containsPaymentSecret(normalized) ||
     /https?:|www\.|(?:\p{Nd}[\s().-]*){10}/iu.test(normalized)
 }
 export function requireThat(condition, status=400, message='Invalid request') {

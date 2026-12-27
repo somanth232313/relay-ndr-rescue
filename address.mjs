@@ -118,6 +118,14 @@ export function addressFields(raw, last = {}, city) {
   const start=body.match(unit)
   if (start) body=body.slice(start.index+start[0].length)
   body=streetValue(body)
+  // A short unit correction cannot replace a complete street. Only splice
+  // a single matching leading unit. Ask again if the old unit is unclear.
+  const unitOnly=body.match(/^(?:actually |sorry,? )?(?:(flat|unit|house|plot|apartment) (?:no\.? )?)?([a-z]?\d{1,4}[a-z]?)(?: instead)?$/i)
+  if (unitOnly && fields.line1 && !pin && !mark) {
+    const original=fields.line1.match(/^((flat|unit|house|plot|apartment) (?:no\.? )?)[a-z]?\d{1,4}[a-z]?(?=,| |$)/i)
+    if (!original || original[2].toLowerCase()!==unitOnly[1]?.toLowerCase()) return {}
+    body=original[1]+unitOnly[2]+fields.line1.slice(original[0].length)
+  }
   if (hasNumber(body) && !/^\d{4,}$/.test(body)) fields.line1 = body
   else if (last.line1 && !last.landmark && !pin && !mark && body.length >= 2 &&
     !isAddress(body) && !affirmative(body.toLowerCase().split(/[\s,.!।?:]/u,1)[0])) fields.landmark = body
